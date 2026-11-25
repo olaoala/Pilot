@@ -56,6 +56,11 @@ python -m autopilot.cli --db demo.db audit
 5 active reminders, and WhatsApp caps of 35 replies a day and 35 self-started
 messages a month. Paid plans are uncapped until pilot data sets their limits.
 
+## Payments (decided)
+
+Subscriptions go through Paystack, priced and billed in naira (not Stripe or dollars).
+No billing code exists yet; it arrives with subscriptions.
+
 ## Not yet built
 
 The drafter is a fixed template; the model gateway (Claude Haiku 5.5 / Sonnet
