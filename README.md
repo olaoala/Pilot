@@ -1,0 +1,57 @@
+# Autopilot: approval-gate prototype (Phase 1)
+
+The first item on the critical path in the Build Timeline: prove that the agent
+runtime can pause at the approval gate, survive a restart, and resume on the
+user's yes, no, edit or delay. Test data only; `send_email` writes to a local
+outbox and nothing leaves the machine.
+
+## What it proves
+
+| Requirement (System Architecture §4, §4A) | Where | Test |
+|---|---|---|
+| Read-only tools run without a prompt | `gate.py` | `test_read_only_tools_run_without_authorisation` |
+| Acting tools never run without authorisation; the gate enforces it, not the model | `gate.py` | `test_acting_tool_without_authorisation_is_blocked` |
+| Approval is tied to the exact content, so it cannot change after approval | `gate.py` (content hash) | `test_content_changed_after_approval_is_blocked`, `test_approving_a_stale_draft_does_not_send` |
+| An edit cancels approval | `delegated.py` | `test_edit_needs_a_confirming_yes_then_sends_the_edit` |
+| Pause with saved state; survives restarts | `delegated.py` + SQLite checkpointer | `test_pending_approval_survives_separate_processes` |
+| Yes / no / delay | `delegated.py` | approve, reject and delay tests |
+| No approval by the deadline: nothing sent, user told | `delegated.py` | `test_no_approval_by_deadline_sends_nothing_and_tells_user` |
+| Scheduled tasks run on time, authorised by the stored instruction | `scheduled.py` | `test_scheduled_task_runs_on_time_without_asking` |
+| Every execution links to its authorisation; append-only audit log | `gate.py` | `test_approve_sends_exactly_the_approved_content`, `test_audit_log_is_append_only` |
+
+Runtime: LangGraph 1.2 (MIT licence) with `interrupt()` / `Command(resume=...)`
+and `langgraph-checkpoint-sqlite`. One SQLite file per user holds checkpoints,
+authorisations, pending approvals, the audit log and the outbox (decision 11A.6).
+
+## Run it
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+pytest -q
+
+# Each command is a separate process, so this also shows resume after restart.
+python -m autopilot.cli --db demo.db propose T1 --to bola@example.com --about "Can we move Friday's delivery to Monday?"
+python -m autopilot.cli --db demo.db pending
+python -m autopilot.cli --db demo.db respond T1 edit --body "Hi Bola, can we move Friday's delivery to Monday?"
+python -m autopilot.cli --db demo.db respond T1 approve
+python -m autopilot.cli --db demo.db outbox
+python -m autopilot.cli --db demo.db audit
+```
+
+## Design choices to confirm
+
+- **Edit then confirm.** When the user edits a draft, the edited version comes
+  back for one tap of "yes" before it sends. The alternative is to treat the
+  user's own edit as approval and send at once.
+- **Late yes = expired.** A yes that arrives after the deadline is treated as
+  expiry, and nothing is sent.
+- **Deadline sweep and delay reminders** are recorded (`pending_approvals.deadline`,
+  `remind_at`) but the wake-up service that acts on them is the next piece of
+  the scheduler work.
+
+## Not yet built
+
+The drafter is a fixed template; the model gateway (Claude Haiku 5.5 / Sonnet
+5.5) plugs in at `delegated.Drafter`. Push notifications, real connectors,
+per-user containers and the control plane come next in Phase 1.
