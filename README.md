@@ -50,6 +50,12 @@ python -m autopilot.cli --db demo.db audit
   `remind_at`) but the wake-up service that acts on them is the next piece of
   the scheduler work.
 
+## Plan limits
+
+`entitlements.py` enforces the free plan from Build Timeline v0.2: 1 goal, 3 tasks,
+5 active reminders, and WhatsApp caps of 35 replies a day and 35 self-started
+messages a month. Paid plans are uncapped until pilot data sets their limits.
+
 ## Not yet built
 
 The drafter is a fixed template; the model gateway (Claude Haiku 5.5 / Sonnet
