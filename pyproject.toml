@@ -3,7 +3,7 @@ name = "autopilot"
 version = "0.1.0"
 description = "Autopilot Phase 1 prototype: approval gate with pause and resume"
 requires-python = ">=3.11"
-dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1"]
+dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2.3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

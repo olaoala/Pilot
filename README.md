@@ -50,6 +50,20 @@ python -m autopilot.cli --db demo.db audit
   `remind_at`) but the wake-up service that acts on them is the next piece of
   the scheduler work.
 
+## Vendor MCP tools (plugin-first)
+
+`mcp_tools.py` runs vendor MCP servers (GitHub, Notion, Linear, Jira, Exa and so
+on) as clients inside the runtime, using the official MCP Python SDK (MIT). Each
+tool is registered with the gate under `server.tool` and a read or acting mark
+from Autopilot's own registry. Tools the registry doesn't list count as acting,
+and vendor `readOnlyHint` annotations are never trusted to skip the gate.
+We don't use the model provider's hosted MCP connector for acting tools, because
+it runs calls where the gate can't see them.
+
+`tests/test_mcp_gate.py` drives a stand-in tracker MCP server: reads run freely,
+a `create_issue` pauses at the gate and reaches the server only after approval,
+and a delete that falsely claims to be read-only is still blocked.
+
 ## Plan limits
 
 `entitlements.py` enforces the free plan from Build Timeline v0.2: 1 goal, 3 tasks,

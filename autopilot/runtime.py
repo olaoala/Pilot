@@ -27,10 +27,10 @@ class Instance:
         self.saver_conn.close()
 
 
-def open_instance(db_path: str | Path) -> Instance:
+def open_instance(db_path: str | Path, extra_tools: list | None = None) -> Instance:
     conn = sqlite3.connect(str(db_path), check_same_thread=False, timeout=30)
     conn.execute("PRAGMA journal_mode=WAL")
-    gate = ApprovalGate(conn, make_tools(conn))
+    gate = ApprovalGate(conn, make_tools(conn) + list(extra_tools or []))
     # Separate connection: the checkpointer writes from LangGraph's worker threads.
     saver_conn = sqlite3.connect(str(db_path), check_same_thread=False)
     saver = SqliteSaver(saver_conn)
