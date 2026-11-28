@@ -83,7 +83,9 @@ architecture draft). One person has one account and can link both sign-ins to it
   signed out. `instance_path(token)` is the only route from a request to a user's
   data, and every new account gets its own instance database.
 
-The SMS provider plugs in as an `SmsSender`; none is chosen yet.
+Codes are sent with Twilio (`sms_twilio.TwilioSmsSender`). Set
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and either `TWILIO_MESSAGING_SERVICE_SID`
+(recommended for Nigeria) or `TWILIO_FROM` in the environment; never commit them.
 
 ## Usage caps and cost tracking
 
@@ -130,5 +132,5 @@ No billing code exists yet; it arrives with subscriptions.
 
 ## Not yet built
 
-Choosing an SMS provider and a Google OAuth client, an HTTP API, push notifications, real connectors,
+A Google OAuth client ID, an HTTP API, push notifications, real connectors,
 per-user containers and the control plane come next in Phase 1.
