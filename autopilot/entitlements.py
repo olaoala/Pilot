@@ -25,10 +25,13 @@ class Plan:
     whatsapp_replies_per_day: int | None
     whatsapp_proactive_per_month: int | None
     model: str
+    # Monthly spend on model calls, in US dollars (provider billing currency).
+    # Free is set at the pilot's ~$2 per user per month target; tune from pilot data.
+    monthly_model_budget_usd: float | None
 
 
-FREE = Plan("free", 1, 3, 5, 35, 35, "claude-haiku-5-5")
-PAID = Plan("paid", None, None, None, None, None, "claude-sonnet-5-5")
+FREE = Plan("free", 1, 3, 5, 35, 35, "claude-haiku-5-5", monthly_model_budget_usd=2.00)
+PAID = Plan("paid", None, None, None, None, None, "claude-sonnet-5-5", monthly_model_budget_usd=None)
 PLANS = {p.name: p for p in (FREE, PAID)}
 
 COUNTED = {"goal": "goals", "task": "tasks", "reminder": "active_reminders"}

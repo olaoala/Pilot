@@ -17,7 +17,7 @@ import anthropic
 from pydantic import BaseModel, Field
 
 from .delegated import DraftError
-from .entitlements import Plan
+from .entitlements import LimitReached, Plan
 
 
 
@@ -56,7 +56,9 @@ def _tools_block(tools: list[ToolSpec]) -> str:
 
 
 class ClaudeDrafter:
-    def __init__(self, plan: Plan, tools: list[ToolSpec], client: anthropic.Anthropic | None = None,
+    # `client` may be the Anthropic client or a ModelGateway (same shape); use the
+    # gateway in the product so every draft is capped and costed.
+    def __init__(self, plan: Plan, tools: list[ToolSpec], client: Any = None,
                  sign_off: str = ""):
         self.plan, self.tools = plan, {t.name: t for t in tools}
         self.client = client or anthropic.Anthropic()
@@ -78,6 +80,8 @@ class ClaudeDrafter:
                 messages=[{"role": "user", "content": user}],
                 output_format=DraftedAction,
             )
+        except LimitReached as e:
+            raise DraftError(str(e)) from e
         except anthropic.RateLimitError as e:
             raise DraftError("The drafting model is busy. Try again shortly.") from e
         except anthropic.APIConnectionError as e:
