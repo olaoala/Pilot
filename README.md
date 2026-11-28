@@ -66,6 +66,24 @@ user is told), and runs due scheduled tasks through the gate. Notifications go
 to a local table until push and WhatsApp delivery exist. Each tick is safe to
 repeat.
 
+## Usage caps and cost tracking
+
+`gateway.ModelGateway` sits between Autopilot and Claude. Every call records its
+tokens and dollar cost per user (`model_usage` table), and `usage_report()` sums
+the month. Before each call, the month's spend is checked against the plan's
+model budget: $2.00 on free (the pilot's cost target), no cap on paid until pilot
+data sets one. Costs are in US dollars because the provider bills in dollars;
+subscriptions stay in naira. Prices live in `gateway.PRICES` and should be checked
+against the live price list. The gateway has the same `messages.parse` shape as
+the Anthropic client, so `ClaudeDrafter(plan, tools, gateway)` just works.
+
+## Background runner
+
+`python -m autopilot.runner --db user.db` calls `wakeup.tick` every minute for
+each user's database (`--once` for a single tick from cron or a container
+scheduler). A late or missed tick catches up on the next one, and one user's
+error doesn't stop the others.
+
 ## Vendor MCP tools (plugin-first)
 
 `mcp_tools.py` runs vendor MCP servers (GitHub, Notion, Linear, Jira, Exa and so
@@ -93,6 +111,5 @@ No billing code exists yet; it arrives with subscriptions.
 
 ## Not yet built
 
-Usage caps and cost tracking in a shared model gateway, a long-running process
-that calls `tick` every minute, push notifications, real connectors,
+Push notifications, real connectors,
 per-user containers and the control plane come next in Phase 1.
