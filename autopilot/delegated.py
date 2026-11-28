@@ -21,7 +21,7 @@ from langgraph.types import Command, interrupt
 from .gate import ApprovalGate, content_hash, utcnow
 
 Status = Literal["drafted", "pending", "edited", "delayed", "approved", "done",
-                 "rejected", "expired"]
+                 "rejected", "expired", "failed"]
 
 
 class DelegatedState(TypedDict, total=False):
@@ -34,6 +34,10 @@ class DelegatedState(TypedDict, total=False):
     auth_id: str | None
     result: Any
     notices: list[str]
+
+
+class DraftError(Exception):
+    """The drafter could not produce a usable draft. Nothing is proposed."""
 
 
 # A drafter turns the user's request into a proposed tool call. The prototype
@@ -55,12 +59,19 @@ def _thread_id(config) -> str:
 
 def build_delegated_graph(gate: ApprovalGate, checkpointer, drafter: Drafter = template_drafter,
                           default_wait: timedelta = timedelta(days=2)):
-    def draft(state: DelegatedState, config) -> DelegatedState:
-        tool, args = drafter(state["request"])
+    def draft(state: DelegatedState, config) -> Command:
+        tid = _thread_id(config)
+        try:
+            tool, args = drafter(state["request"])
+        except DraftError as e:
+            gate.audit("draft_failed", thread_id=tid, reason=str(e))
+            return Command(goto=END, update={"status": "failed", "notices": [
+                f"I couldn't draft that, so nothing was proposed. {e}"]})
         deadline = state["request"].get("deadline") or (utcnow() + default_wait).isoformat()
-        gate.audit("proposed", thread_id=_thread_id(config), tool=tool, args=args, deadline=deadline)
-        return {"tool": tool, "args": args, "deadline": deadline, "status": "drafted",
-                "auth_id": None, "remind_at": None, "notices": []}
+        gate.audit("proposed", thread_id=tid, tool=tool, args=args, deadline=deadline)
+        return Command(goto="review", update={
+            "tool": tool, "args": args, "deadline": deadline, "status": "drafted",
+            "auth_id": None, "remind_at": None, "notices": []})
 
     def review(state: DelegatedState, config) -> Command:
         tid = _thread_id(config)
@@ -130,10 +141,9 @@ def build_delegated_graph(gate: ApprovalGate, checkpointer, drafter: Drafter = t
                 "notices": [*state.get("notices", []), "Sent."]}
 
     g = StateGraph(DelegatedState)
-    g.add_node("draft", draft)
+    g.add_node("draft", draft, destinations=("review", END))
     g.add_node("review", review, destinations=("execute", "review", END))
     g.add_node("execute", execute)
     g.add_edge(START, "draft")
-    g.add_edge("draft", "review")
     g.add_edge("execute", END)
     return g.compile(checkpointer=checkpointer)
