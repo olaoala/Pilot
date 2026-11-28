@@ -46,9 +46,25 @@ python -m autopilot.cli --db demo.db audit
   user's own edit as approval and send at once.
 - **Late yes = expired.** A yes that arrives after the deadline is treated as
   expiry, and nothing is sent.
-- **Deadline sweep and delay reminders** are recorded (`pending_approvals.deadline`,
-  `remind_at`) but the wake-up service that acts on them is the next piece of
-  the scheduler work.
+
+## Claude drafting
+
+`claude_drafter.py` asks Claude to turn a request into one proposed tool call,
+using structured outputs. Claude Haiku 5.5 drafts on the free plan and Claude
+Sonnet 5.5 on paid plans. Messages and pages from other people are passed in
+`<untrusted>` tags as information only. The draft is checked (known tool, valid
+JSON, required fields) and then waits at the gate like any other action. If the
+model declines or returns something unusable, nothing is proposed and the user
+is told. Set `ANTHROPIC_API_KEY` to use it; the tests use a stand-in client.
+
+## Scheduler wake-up
+
+`wakeup.tick(now)` does everything due at that moment: fires reminders with a
+do it now / later / done / skip prompt, re-asks delayed approvals at their
+remind-at time, expires approvals past their deadline (nothing is sent and the
+user is told), and runs due scheduled tasks through the gate. Notifications go
+to a local table until push and WhatsApp delivery exist. Each tick is safe to
+repeat.
 
 ## Vendor MCP tools (plugin-first)
 
@@ -77,6 +93,6 @@ No billing code exists yet; it arrives with subscriptions.
 
 ## Not yet built
 
-The drafter is a fixed template; the model gateway (Claude Haiku 5.5 / Sonnet
-5.5) plugs in at `delegated.Drafter`. Push notifications, real connectors,
+Usage caps and cost tracking in a shared model gateway, a long-running process
+that calls `tick` every minute, push notifications, real connectors,
 per-user containers and the control plane come next in Phase 1.
