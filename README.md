@@ -66,6 +66,25 @@ user is told), and runs due scheduled tasks through the gate. Notifications go
 to a local table until push and WhatsApp delivery exist. Each tick is safe to
 repeat.
 
+## Sign-in: Google or phone number
+
+`auth.Accounts` is the accounts store. People sign in with Google or with a
+phone number and a one-time code. There are no passwords and no email sign-in
+(owner's decision, 28 Nov 2026, replacing the "email as backup" in the
+architecture draft). One person has one account and can link both sign-ins to it.
+
+- **Phone:** a 6-digit code by SMS. It expires in 10 minutes, allows 5 tries,
+  only the newest code works, and each code works once. A number can ask for a
+  code once a minute and 5 times an hour. Codes are stored hashed. Local Nigerian
+  numbers (0803 123 4567) are accepted and stored as +234...
+- **Google:** the app sends Google's ID token. `auth.google_verifier(client_id)`
+  checks it with Google's library, and a verified email is required.
+- **Sessions:** a random token, stored hashed, valid for 30 days, which can be
+  signed out. `instance_path(token)` is the only route from a request to a user's
+  data, and every new account gets its own instance database.
+
+The SMS provider plugs in as an `SmsSender`; none is chosen yet.
+
 ## Usage caps and cost tracking
 
 `gateway.ModelGateway` sits between Autopilot and Claude. Every call records its
@@ -111,5 +130,5 @@ No billing code exists yet; it arrives with subscriptions.
 
 ## Not yet built
 
-Push notifications, real connectors,
+Choosing an SMS provider and a Google OAuth client, an HTTP API, push notifications, real connectors,
 per-user containers and the control plane come next in Phase 1.
