@@ -85,7 +85,9 @@ architecture draft). One person has one account and can link both sign-ins to it
   signed out. `instance_path(token)` is the only route from a request to a user's
   data, and every new account gets its own instance database.
 
-The SMS provider plugs in as an `SmsSender`; none is chosen yet.
+Codes are sent with Twilio (`sms_twilio.TwilioSmsSender`). Set
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and either `TWILIO_MESSAGING_SERVICE_SID`
+(recommended for Nigeria) or `TWILIO_FROM` in the environment; never commit them.
 
 ## Usage caps and cost tracking
 
