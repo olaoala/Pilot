@@ -89,6 +89,27 @@ Codes are sent with Twilio (`sms_twilio.TwilioSmsSender`). Set
 `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and either `TWILIO_MESSAGING_SERVICE_SID`
 (recommended for Nigeria) or `TWILIO_FROM` in the environment; never commit them.
 
+## Web API for the mobile app
+
+`api.py` is a FastAPI app. Every endpoint except sign-in needs
+`Authorization: Bearer <session token>`, and the token alone decides which
+user's instance is opened, so one user can never reach another's drafts.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /auth/phone/start`, `/auth/phone/verify` | Text a code, then sign in with it |
+| `POST /auth/google` | Sign in with a Google ID token |
+| `POST /auth/link/phone`, `/auth/link/google` | Add a second sign-in to your account |
+| `POST /auth/sign-out`, `GET /me`, `GET /usage` | Session, account and this month's AI spend |
+| `POST /requests` | Claude drafts it; the draft waits for you |
+| `GET /approvals`, `POST /approvals/{id}` | Pending drafts; approve (with the draft's `content_hash`), edit, reject or delay |
+| `GET /reminders`, `POST /reminders` | Reminders, within the plan's limit |
+| `GET /notifications?after=<id>` | New notifications (polling until push exists) |
+
+Run it with `uvicorn autopilot.api:app` after setting `ANTHROPIC_API_KEY`, the
+Twilio settings and optionally `AUTOPILOT_DATA_DIR`. Interactive docs are at
+`/docs`. Run `python -m autopilot.runner` alongside it for reminders and deadlines.
+
 ## Usage caps and cost tracking
 
 `gateway.ModelGateway` sits between Autopilot and Claude. Every call records its
@@ -134,5 +155,5 @@ No billing code exists yet; it arrives with subscriptions.
 
 ## Not yet built
 
-The Android Google client ID (needs the app signing key), an HTTP API, push notifications, real connectors,
+The Android Google client ID (needs the app signing key), push notifications, HTTPS hosting, real connectors,
 per-user containers and the control plane come next in Phase 1.
