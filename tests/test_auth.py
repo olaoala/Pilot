@@ -169,3 +169,33 @@ def test_each_account_gets_its_own_instance(acc, sms):
     ib = open_instance(pb)
     assert ib.gate.audit_trail() == []
     ib.close()
+
+
+def test_google_verifier_accepts_our_ios_and_web_apps(monkeypatch):
+    import autopilot.auth as auth
+    seen = {}
+
+    def fake_verify(token, request, audience=None, clock_skew_in_seconds=0):
+        seen["audience"] = audience
+        return ADA
+
+    monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", fake_verify)
+    monkeypatch.delenv("GOOGLE_CLIENT_IDS", raising=False)
+    assert auth.google_verifier()("tok")["sub"] == "g-123"
+    assert set(seen["audience"]) == set(auth.GOOGLE_CLIENT_IDS.values())
+    assert all(a.endswith(".apps.googleusercontent.com") for a in seen["audience"])
+
+    monkeypatch.setenv("GOOGLE_CLIENT_IDS", "a.apps.googleusercontent.com, b.apps.googleusercontent.com")
+    auth.google_verifier()("tok")
+    assert seen["audience"] == ["a.apps.googleusercontent.com", "b.apps.googleusercontent.com"]
+
+
+def test_google_verifier_turns_bad_tokens_into_a_friendly_error(monkeypatch):
+    import autopilot.auth as auth
+
+    def bad(*a, **k):
+        raise ValueError("Token used too late")
+
+    monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", bad)
+    with pytest.raises(AuthError, match="couldn't be verified"):
+        auth.google_verifier()("tok")

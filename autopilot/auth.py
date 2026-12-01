@@ -22,6 +22,7 @@ architecture plans PostgreSQL for it.
 from __future__ import annotations
 
 import hashlib
+import os
 import hmac
 import secrets
 import sqlite3
@@ -40,6 +41,22 @@ RESEND_GAP = timedelta(minutes=1)
 CODES_PER_HOUR = 5
 SESSION_TTL = timedelta(days=30)
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+
+# Google OAuth client IDs for Autopilot's apps (Google Cloud project 753844029234).
+# These identify our apps; they are public and not secrets. A Google ID token is
+# accepted only if it was issued to one of them. Android is added once the Android
+# app has its signing key (SHA-1 fingerprint). Override with GOOGLE_CLIENT_IDS
+# (comma-separated) in the environment.
+GOOGLE_CLIENT_IDS = {
+    "ios": "753844029234-jeuvccidckptssk0dm17059cant7t5ae.apps.googleusercontent.com",
+    "web": "753844029234-8v1qot7m0amehf40u50p8vp700vgajcj.apps.googleusercontent.com",
+}
+
+
+def configured_google_client_ids() -> list[str]:
+    raw = os.environ.get("GOOGLE_CLIENT_IDS", "")
+    ids = [c.strip() for c in raw.split(",") if c.strip()]
+    return ids or list(GOOGLE_CLIENT_IDS.values())
 
 
 class AuthError(Exception):
@@ -87,14 +104,17 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def google_verifier(client_id: str) -> Callable[[str], dict[str, Any]]:
-    """The real verifier: checks signature, expiry and audience with Google's keys."""
+def google_verifier(client_ids: str | list[str] | None = None) -> Callable[[str], dict[str, Any]]:
+    """The real verifier: checks signature, expiry and audience with Google's keys.
+
+    With no argument it accepts tokens issued to any of our configured apps."""
+    audience = client_ids or configured_google_client_ids()
     from google.auth.transport import requests as google_requests
     from google.oauth2 import id_token
 
     def verify(token: str) -> dict[str, Any]:
         try:
-            return id_token.verify_oauth2_token(token, google_requests.Request(), audience=client_id)
+            return id_token.verify_oauth2_token(token, google_requests.Request(), audience=audience)
         except ValueError as e:
             raise AuthError("Google sign-in couldn't be verified. Please try again.") from e
     return verify
