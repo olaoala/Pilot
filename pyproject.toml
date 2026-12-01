@@ -3,10 +3,10 @@ name = "autopilot"
 version = "0.1.0"
 description = "Autopilot Phase 1 prototype: approval gate with pause and resume"
 requires-python = ">=3.11"
-dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2.3", "anthropic>=2.14", "pydantic>=2", "phonenumbers>=9", "google-auth>=2.40", "requests>=2", "twilio>=9"]
+dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2.3", "anthropic>=2.14", "pydantic>=2", "phonenumbers>=9", "google-auth>=2.40", "requests>=2", "twilio>=9", "fastapi>=0.110", "uvicorn>=0.30"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
