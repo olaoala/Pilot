@@ -2,6 +2,7 @@
 
     python -m autopilot.runner --db alice.db --db bola.db          # run until stopped
     python -m autopilot.runner --db alice.db --once                # one tick, e.g. from cron
+    python -m autopilot.runner --instances-dir data/instances      # every user, new ones included
 
 Wake-ups are reliable by design rather than by timing: `tick(now)` handles
 everything due at or before `now`, so a tick that is late, or a runner that was
@@ -42,12 +43,18 @@ def tick_all(db_paths: list[str | Path], now: datetime) -> dict[str, dict]:
     return results
 
 
-def run(db_paths: list[str | Path], *, interval: float = 60.0, max_ticks: int | None = None,
+def discover(instances_dir: str | Path) -> list[Path]:
+    """Every user's instance database, found fresh each tick so new accounts are included."""
+    return sorted(Path(instances_dir).glob("*.db"))
+
+
+def run(db_paths: list[str | Path] | Callable[[], list], *, interval: float = 60.0, max_ticks: int | None = None,
         clock: Callable[[], datetime] = utcnow, sleep: Callable[[float], None] = time.sleep) -> int:
     ticks = 0
     while max_ticks is None or ticks < max_ticks:
         started = time.monotonic()
-        results = tick_all(db_paths, clock())
+        paths = db_paths() if callable(db_paths) else db_paths
+        results = tick_all(paths, clock())
         for db, r in results.items():
             if r.get("error") or any(r.get(k) for k in ("reminders", "nudged", "expired", "scheduled")):
                 log.info("%s: %s", db, r)
@@ -59,12 +66,15 @@ def run(db_paths: list[str | Path], *, interval: float = 60.0, max_ticks: int | 
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="autopilot.runner")
-    p.add_argument("--db", action="append", required=True, help="a user's instance database")
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--db", action="append", help="a user's instance database")
+    src.add_argument("--instances-dir", help="tick every user database in this folder")
     p.add_argument("--interval", type=float, default=60.0)
     p.add_argument("--once", action="store_true")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run(a.db, interval=a.interval, max_ticks=1 if a.once else None)
+    source = a.db if a.db else (lambda: discover(a.instances_dir))
+    run(source, interval=a.interval, max_ticks=1 if a.once else None)
 
 
 if __name__ == "__main__":

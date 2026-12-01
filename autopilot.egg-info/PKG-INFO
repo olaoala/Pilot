@@ -1,0 +1,19 @@
+Metadata-Version: 2.4
+Name: autopilot
+Version: 0.1.0
+Summary: Autopilot Phase 1 prototype: approval gate with pause and resume
+Requires-Python: >=3.11
+Requires-Dist: langgraph>=1.2
+Requires-Dist: langgraph-checkpoint-sqlite>=3.1
+Requires-Dist: mcp>=2.3
+Requires-Dist: anthropic>=2.14
+Requires-Dist: pydantic>=2
+Requires-Dist: phonenumbers>=9
+Requires-Dist: google-auth>=2.40
+Requires-Dist: requests>=2
+Requires-Dist: twilio>=9
+Requires-Dist: fastapi>=0.110
+Requires-Dist: uvicorn>=0.30
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: httpx>=0.27; extra == "dev"
