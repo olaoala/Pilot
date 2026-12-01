@@ -78,7 +78,9 @@ architecture draft). One person has one account and can link both sign-ins to it
   code once a minute and 5 times an hour. Codes are stored hashed. Local Nigerian
   numbers (0803 123 4567) are accepted and stored as +234...
 - **Google:** the app sends Google's ID token. `auth.google_verifier(client_id)`
-  checks it with Google's library, and a verified email is required.
+  checks it with Google's library, and a verified email is required. Tokens are
+  accepted only from our iOS and web apps' client IDs (`auth.GOOGLE_CLIENT_IDS`);
+  Android joins once the Android app's signing key exists.
 - **Sessions:** a random token, stored hashed, valid for 30 days, which can be
   signed out. `instance_path(token)` is the only route from a request to a user's
   data, and every new account gets its own instance database.
@@ -130,5 +132,5 @@ No billing code exists yet; it arrives with subscriptions.
 
 ## Not yet built
 
-Choosing an SMS provider and a Google OAuth client, an HTTP API, push notifications, real connectors,
+The Android Google client ID (needs the app signing key), an HTTP API, push notifications, real connectors,
 per-user containers and the control plane come next in Phase 1.
