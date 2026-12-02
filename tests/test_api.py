@@ -189,3 +189,14 @@ def test_usage_starts_empty(env):
 def test_health_check_needs_no_sign_in(env):
     client, *_ = env
     assert client.get("/healthz").json() == {"ok": True}
+
+
+def test_server_starts_without_twilio_and_phone_sign_in_says_so(tmp_path, monkeypatch):
+    import autopilot.api as api
+    for k in ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_MESSAGING_SERVICE_SID", "TWILIO_FROM"]:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("AUTOPILOT_DATA_DIR", str(tmp_path))
+    client = TestClient(api._default_app())
+    assert client.get("/healthz").json() == {"ok": True}
+    r = client.post("/auth/phone/start", json={"phone": "08031234567"})
+    assert r.status_code == 400 and "Google" in r.json()["detail"]

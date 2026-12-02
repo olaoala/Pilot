@@ -244,7 +244,18 @@ def _default_app() -> FastAPI:
     data = Path(os.environ.get("AUTOPILOT_DATA_DIR", "data"))
     data.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(data / "control.db"), check_same_thread=False)
-    return create_app(Accounts(conn, data / "instances", TwilioSmsSender(), google_verifier()))
+    twilio_ready = os.environ.get("TWILIO_ACCOUNT_SID") and os.environ.get("TWILIO_AUTH_TOKEN") and (
+        os.environ.get("TWILIO_MESSAGING_SERVICE_SID") or os.environ.get("TWILIO_FROM"))
+    sms = TwilioSmsSender() if twilio_ready else SmsNotConfigured()
+    return create_app(Accounts(conn, data / "instances", sms, google_verifier()))
+
+
+class SmsNotConfigured:
+    """Used until Twilio settings exist: the server still starts, and Google sign-in
+    works; phone sign-in says it isn't available yet."""
+
+    def send(self, to: str, text: str) -> None:
+        raise AuthError("Phone sign-in isn't available yet. Please sign in with Google.")
 
 
 def __getattr__(name: str):  # `uvicorn autopilot.api:app` builds the real app on first use
