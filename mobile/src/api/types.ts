@@ -44,26 +44,74 @@ export type Usage = {
   by_model: Record<string, { calls: number; cost_usd: number }>;
 };
 
-export type ConnectorStatus = "ready" | "test" | "coming";
-
-export type Connector = { id: string; name: string; does?: string; status: ConnectorStatus };
-
-export type TaskPlan = {
-  task: string;
-  kind: "reminder" | "scheduled" | "delegated" | "suggestion";
-  connectors: Connector[];
-  why: string;
-  first_step: string;
-};
-
-export type Setup = {
-  about: string;
-  tasks: string[];
-  summary: string;
-  plan: TaskPlan[];
-  /** "ai" when Claude picked the tools, "basic" when keyword matching stood in. */
-  made_by: "ai" | "basic";
-  at: string;
-};
-
 export type ServerStatus = { ai: boolean; phone_sign_in: boolean; test_sign_in: boolean };
+
+// ---- onboarding (design doc: 8 steps) ----
+export type Option = { id: string; label: string };
+
+export type Question = {
+  id: string;
+  step?: number;
+  label: string;
+  help?: string;
+  type: "multi" | "single";
+  options: Option[];
+  other: boolean;
+  /** Show only if one of these options was picked in that question. */
+  show_if?: Record<string, string[]>;
+  /** Step 4: shown only if this category was kept. */
+  category?: string;
+};
+
+export type Answer = { picked: string[]; other?: string; custom?: string[] };
+export type Answers = Record<string, Answer>;
+
+export type Step = { step: number; title: string; purpose: string };
+
+export type Questions = {
+  steps: Step[];
+  questions: Question[];
+  category_defaults: Record<string, string[]>;
+  goal: { step: number; label: string; fields: { id: string; label: string; placeholder: string }[] };
+};
+
+export type CardTool = { capability: string; tool: string; sign_in: boolean; optional?: boolean; note?: string };
+
+export type TaskCard = {
+  id: string;
+  name: string;
+  kind: "repetitive" | "scheduled";
+  category: string;
+  acts: "asks" | "runs" | "reminds" | "reads";
+  acts_text: string;
+  tools: CardTool[];
+  missing: string;
+  plan: "free" | "paid";
+  locked: boolean;
+  live: boolean;
+  available_from: string;
+  preview: boolean;
+  setup: Question[];
+  reaches_others: boolean;
+};
+
+export type Recommendation = { tags: string[]; suggested: TaskCard[]; more: TaskCard[] };
+
+export type ActiveTask = {
+  template_id: string;
+  name: string;
+  kind: string;
+  acts: string;
+  acts_text: string;
+  settings: Answers;
+  tools: CardTool[];
+  try_it: string;
+};
+
+export type Onboarding = {
+  answers: Answers;
+  tasks: ActiveTask[];
+  goal: null | { goal: string; deadline?: string; category: string; understood_as: string; tasks: string[]; made_by: "ai" | "basic" };
+  finished_at: string;
+  brief: { title: string; arrives: string; lines: { task: string; line: string }[]; wrap_up: string };
+};

@@ -10,13 +10,13 @@ export default function TabsLayout() {
   const { ready, token } = useSession();
   const client = useApi();
 
-  // First run: no setup yet, so introduce yourself before home.
+  // First run: onboarding comes before home.
   useEffect(() => {
     if (!ready || !token) return;
     client
-      .getSetup()
+      .onboarding()
       .then((s) => {
-        if (!s) router.replace("/setup");
+        if (!s) router.replace("/onboarding");
       })
       .catch(() => undefined);
   }, [ready, token, client]);

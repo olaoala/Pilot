@@ -156,14 +156,18 @@ messages a month. Paid plans are uncapped until pilot data sets their limits.
 Subscriptions go through Paystack, priced and billed in naira (not Stripe or dollars).
 No billing code exists yet; it arrives with subscriptions.
 
-## First-run setup and test sign-in
+## Onboarding and test sign-in
 
-`setup.py`: the person introduces themselves and lists up to 3 tasks (free plan), and
-Autopilot picks the connectors each task needs from a fixed catalogue (Reminders ready;
-Email and Calendar in test mode, nothing leaves the server; WhatsApp, texts, Slack, calls
-and contacts coming). With the Anthropic key Claude picks; without it a keyword match does
-a rough job and the result says `made_by: "basic"`. Likewise, without the key a plain email
-template stands in for drafting, so the approval flow can be tried end to end.
+`onboarding.py` follows the design doc "Autopilot: Onboarding and Free Tier Task Mapping":
+eight steps (sign up, about you, categories, what eats your time plus an optional goal,
+tools you use, pick your tasks, set up each task, permissions and preferences), about 20
+multi-select questions with "other", then a preview of tomorrow's morning brief. Answers
+become tags (`role:founder`, `pain:messages`, `tool:gmail`, `phone:ios`), tags rank the
+starter catalogue, and each task's capabilities map to the named tool that fits the
+person. The server enforces the free plan (1 goal, 3 tasks). Real free accounts see only
+tasks that are live; test accounts also see later-phase tasks as a labelled preview.
+Goals are filed by Claude when the key is set, otherwise by keywords (`made_by: "basic"`).
+Without the key, a plain email template stands in for drafting so approvals can be tried.
 
 `POST /auth/guest` makes a throwaway test account when `AUTOPILOT_TEST_SIGNIN=1`
 (on in `fly.toml` for now, capped by `AUTOPILOT_TEST_SIGNIN_LIMIT`, default 25).

@@ -4,8 +4,11 @@ import type {
   Notification,
   Reminder,
   RequestResult,
+  Answers,
+  Onboarding,
+  Questions,
+  Recommendation,
   ServerStatus,
-  Setup,
   SignInResult,
   Usage,
   User,
@@ -73,8 +76,14 @@ export function api(token: string | null) {
       c<Reminder>("/reminders", "POST", { text, due_at }),
     notifications: (after?: number) =>
       c<Notification[]>(`/notifications${after ? `?after=${after}` : ""}`),
-    getSetup: () => c<Setup | null>("/setup"),
-    saveSetup: (about: string, tasks: string[]) => c<Setup>("/setup", "POST", { about, tasks }),
+    onboarding: () => c<Onboarding | null>("/onboarding"),
+    onboardingQuestions: () => c<Questions>("/onboarding/questions"),
+    recommend: (answers: Answers) => c<Recommendation>("/onboarding/recommend", "POST", { answers }),
+    finishOnboarding: (
+      answers: Answers,
+      picks: { id: string; settings: Answers }[],
+      goal: Record<string, string> | null,
+    ) => c<Onboarding>("/onboarding/finish", "POST", { answers, picks, goal }),
     status: () => call<ServerStatus>("/status"),
   };
 }

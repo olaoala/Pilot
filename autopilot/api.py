@@ -9,7 +9,8 @@ that one user's data.
                   POST /auth/guest              (throwaway test account; only if switched on)
                   POST /auth/link/phone, /auth/link/google   (add a second sign-in)
     Account       GET  /me, GET /usage
-    Setup         GET  /catalog, GET /setup, POST /setup   (introduce yourself; tools get picked)
+    Onboarding    GET  /onboarding/questions, POST /onboarding/recommend, POST /onboarding/finish,
+                  GET  /onboarding          (the 8-step onboarding from the design doc)
     Requests      POST /requests                -> Claude drafts, then it waits for you
     Approvals     GET  /approvals, POST /approvals/{id}   (approve, edit, reject, delay)
     Reminders     GET  /reminders, POST /reminders
@@ -35,7 +36,7 @@ from .delegated import Drafter, build_delegated_graph
 from .entitlements import PLANS, LimitReached, Plan
 from .gate import utcnow
 from .runtime import Instance, open_instance
-from .setup import catalog, get_setup, make_setup
+from . import onboarding as ob
 from .wakeup import add_reminder, notifications
 
 Clock = Callable[[], datetime]
@@ -98,9 +99,18 @@ class Decision(BaseModel):
     until: datetime | None = Field(default=None, description="For delay: when to ask again.")
 
 
-class NewSetup(BaseModel):
-    about: str = Field(min_length=1, max_length=2000, description="The person introducing themselves.")
-    tasks: list[str] = Field(min_length=1, max_length=10, description="What to take off their plate.")
+class Answers(BaseModel):
+    answers: dict[str, Any] = Field(description="Question id -> {picked: [option ids], other: text}.")
+
+
+class Pick(BaseModel):
+    id: str
+    settings: dict[str, Any] = Field(default_factory=dict, description="Step 7 answers for this task.")
+
+
+class Finish(Answers):
+    picks: list[Pick] = Field(max_length=20)
+    goal: dict[str, str] | None = Field(default=None, description="goal, deadline, done.")
 
 
 class NewReminder(BaseModel):
@@ -113,8 +123,8 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
                phone_signin: bool = True, ai: Callable[[], bool] = ai_ready,
                model_client: Callable[[Plan, Instance], Any] | None = None) -> FastAPI:
     """`guest_signin` turns on throwaway test accounts (no phone or Google); keep it off at launch.
-    `model_client` gives the setup planner its Claude client; by default the gateway when AI is on."""
-    def setup_client(plan: Plan, inst: Instance):
+    `model_client` gives onboarding its Claude client (goal filing); by default the gateway when AI is on."""
+    def model_for(plan: Plan, inst: Instance):
         if model_client is not None:
             return model_client(plan, inst)
         if not ai():
@@ -268,25 +278,33 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
         out = graph_for(user, inst).invoke(Command(resume=decision), {"configurable": {"thread_id": thread_id}})
         return result(out, thread_id)
 
-    # ---- first-run setup ---------------------------------------------------
-    @app.get("/catalog")
-    def get_catalog():
-        return catalog()
+    # ---- onboarding (design doc: 8 steps) ----------------------------------
+    def is_test_account(user: dict) -> bool:
+        return any(si["provider"] == "guest" for si in user.get("sign_ins", []))
 
-    @app.get("/setup")
-    def read_setup(ui=Depends(instance)):
+    @app.get("/onboarding/questions")
+    def onboarding_questions():
+        return ob.questions()
+
+    @app.post("/onboarding/recommend")
+    def onboarding_recommend(body: Answers, user: dict = Depends(current_user)):
+        return ob.recommend(body.answers, preview=is_test_account(user))
+
+    @app.get("/onboarding")
+    def onboarding_state(ui=Depends(instance)):
         _, inst = ui
-        return get_setup(inst.conn)
+        return ob.state(inst.conn, now=clock())
 
-    @app.post("/setup")
-    def new_setup(body: NewSetup, ui=Depends(instance)):
+    @app.post("/onboarding/finish")
+    def onboarding_finish(body: Finish, ui=Depends(instance)):
         user, inst = ui
         plan = PLANS[user["plan"]]
         try:
-            return make_setup(inst.conn, body.about, body.tasks, plan, setup_client(plan, inst), clock())
+            return ob.finish(inst.conn, body.answers, [p.model_dump() for p in body.picks], body.goal, plan,
+                             preview=is_test_account(user), client=model_for(plan, inst), now=clock())
         except LimitReached as e:
             raise HTTPException(403, str(e))
-        except ValueError as e:
+        except ob.OnboardingError as e:
             raise HTTPException(422, str(e))
 
     # ---- reminders and notifications ---------------------------------------
