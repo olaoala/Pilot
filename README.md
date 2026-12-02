@@ -156,7 +156,14 @@ messages a month. Paid plans are uncapped until pilot data sets their limits.
 Subscriptions go through Paystack, priced and billed in naira (not Stripe or dollars).
 No billing code exists yet; it arrives with subscriptions.
 
+## Mobile app
+
+`mobile/` is the phone app (React Native with Expo, TypeScript). It signs in by phone code,
+lists drafts to approve, lets you approve, edit, delay or drop each one, takes new requests,
+and shows reminders and updates. See `mobile/README.md` to run it with Expo Go.
+
 ## Not yet built
 
-The Android Google client ID (needs the app signing key), push notifications, a first deploy to Fly.io, real connectors,
+The Android Google client ID (needs the app signing key), Google sign-in in the app (needs an
+installable build), push notifications, real connectors,
 per-user containers and the control plane come next in Phase 1.

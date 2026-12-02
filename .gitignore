@@ -3,3 +3,7 @@ __pycache__/
 *.db
 *.db-*
 .pytest_cache/
+build/
+*.egg-info/
+node_modules/
+.expo/
