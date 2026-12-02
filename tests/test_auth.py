@@ -199,3 +199,23 @@ def test_google_verifier_turns_bad_tokens_into_a_friendly_error(monkeypatch):
     monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", bad)
     with pytest.raises(AuthError, match="couldn't be verified"):
         auth.google_verifier()("tok")
+
+
+def test_old_databases_are_upgraded_to_allow_test_accounts(tmp_path):
+    import sqlite3 as sq
+    from autopilot.auth import Accounts as Acc
+    conn = sq.connect(":memory:")
+    conn.executescript("""
+        CREATE TABLE users (id TEXT PRIMARY KEY, created_at TEXT NOT NULL,
+            plan TEXT NOT NULL DEFAULT 'free', instance_path TEXT NOT NULL);
+        CREATE TABLE identities (
+            provider TEXT NOT NULL CHECK (provider IN ('phone', 'google')),
+            subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
+            email TEXT, created_at TEXT NOT NULL, PRIMARY KEY (provider, subject));
+        INSERT INTO users VALUES ('usr_1', '2026-12-01', 'free', 'x.db');
+        INSERT INTO identities VALUES ('google', 'g-1', 'usr_1', 'a@example.com', '2026-12-01');
+    """)
+    accounts = Acc(conn, tmp_path / "i", sms=None)
+    assert accounts.user("usr_1")["sign_ins"][0]["email"] == "a@example.com"
+    assert accounts.create_guest()["new_account"]
+    Acc(conn, tmp_path / "i", sms=None)   # second start: nothing to do

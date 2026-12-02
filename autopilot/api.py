@@ -4,9 +4,12 @@ Every endpoint except sign-in needs `Authorization: Bearer <session token>`. The
 token decides which user's instance is opened, so a request can only ever reach
 that one user's data.
 
+    Status        GET  /status                  (what's switched on: AI, phone sign-in, test sign-in)
     Sign-in       POST /auth/phone/start, /auth/phone/verify, /auth/google, /auth/sign-out
+                  POST /auth/guest              (throwaway test account; only if switched on)
                   POST /auth/link/phone, /auth/link/google   (add a second sign-in)
     Account       GET  /me, GET /usage
+    Setup         GET  /catalog, GET /setup, POST /setup   (introduce yourself; tools get picked)
     Requests      POST /requests                -> Claude drafts, then it waits for you
     Approvals     GET  /approvals, POST /approvals/{id}   (approve, edit, reject, delay)
     Reminders     GET  /reminders, POST /reminders
@@ -16,6 +19,7 @@ Run locally:  uvicorn autopilot.api:app --reload   (needs the env settings in RE
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import uuid
 from datetime import datetime
@@ -28,25 +32,39 @@ from pydantic import BaseModel, Field
 
 from .auth import Accounts, AuthError
 from .delegated import Drafter, build_delegated_graph
-from .entitlements import PLANS, Plan
+from .entitlements import PLANS, LimitReached, Plan
 from .gate import utcnow
 from .runtime import Instance, open_instance
+from .setup import catalog, get_setup, make_setup
 from .wakeup import add_reminder, notifications
 
 Clock = Callable[[], datetime]
 DrafterFactory = Callable[[Plan, Instance], Drafter]
 
 
-def _drafting_not_ready(request: dict[str, Any]):
-    from .delegated import DraftError
-    raise DraftError("Drafting isn't switched on yet. Please try again later.")
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def basic_drafter(request: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Used until the Claude key is added: a plain email template built from the request,
+    so the approval flow can be tried end to end. It still waits at the gate like any draft."""
+    instruction = request["instruction"].strip()
+    to = _EMAIL.findall(instruction + " " + request.get("context", "")) or ["[who should get this?]"]
+    subject = instruction if len(instruction) <= 60 else instruction[:57].rstrip() + "..."
+    body = (f"Hello,\n\n[Basic draft: the AI isn't switched on yet, so please write the message. "
+            f"Your request was: {instruction}]\n\nBest regards,")
+    return "send_email", {"to": list(dict.fromkeys(to)), "subject": subject, "body": body}
+
+
+def ai_ready() -> bool:
+    import os
+    return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
 def claude_drafter_factory(plan: Plan, inst: Instance) -> Drafter:
-    import os
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        # No Claude key yet: everything else works, and requests say drafting isn't ready.
-        return _drafting_not_ready
+    if not ai_ready():
+        # No Claude key yet: a plain template stands in, so approvals can still be tested.
+        return basic_drafter
     from .claude_drafter import EMAIL_TOOL, ClaudeDrafter
     from .gateway import ModelGateway
     return ClaudeDrafter(plan, [EMAIL_TOOL], ModelGateway(inst.conn, plan))
@@ -80,13 +98,30 @@ class Decision(BaseModel):
     until: datetime | None = Field(default=None, description="For delay: when to ask again.")
 
 
+class NewSetup(BaseModel):
+    about: str = Field(min_length=1, max_length=2000, description="The person introducing themselves.")
+    tasks: list[str] = Field(min_length=1, max_length=10, description="What to take off their plate.")
+
+
 class NewReminder(BaseModel):
     text: str = Field(min_length=1, max_length=500)
     due_at: datetime
 
 
 def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_drafter_factory,
-               clock: Clock = utcnow) -> FastAPI:
+               clock: Clock = utcnow, guest_signin: bool = False, guest_limit: int = 25,
+               phone_signin: bool = True, ai: Callable[[], bool] = ai_ready,
+               model_client: Callable[[Plan, Instance], Any] | None = None) -> FastAPI:
+    """`guest_signin` turns on throwaway test accounts (no phone or Google); keep it off at launch.
+    `model_client` gives the setup planner its Claude client; by default the gateway when AI is on."""
+    def setup_client(plan: Plan, inst: Instance):
+        if model_client is not None:
+            return model_client(plan, inst)
+        if not ai():
+            return None
+        from .gateway import ModelGateway
+        return ModelGateway(inst.conn, plan)
+
     app = FastAPI(title="Autopilot API", version="0.1.0")
 
     def fail(e: AuthError, status: int = 400):
@@ -123,6 +158,20 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
     @app.get("/healthz")
     def healthz():
         return {"ok": True}
+
+    @app.get("/status")
+    def status():
+        """What's switched on, so the app can label things honestly."""
+        return {"ai": ai(), "phone_sign_in": phone_signin, "test_sign_in": guest_signin}
+
+    @app.post("/auth/guest")
+    def guest():
+        if not guest_signin:
+            raise HTTPException(404, "Test sign-in is switched off.")
+        try:
+            return accounts.create_guest(clock(), limit=guest_limit)
+        except AuthError as e:
+            fail(e, 403)
 
     # ---- sign-in -------------------------------------------------------------
     @app.post("/auth/phone/start")
@@ -219,6 +268,27 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
         out = graph_for(user, inst).invoke(Command(resume=decision), {"configurable": {"thread_id": thread_id}})
         return result(out, thread_id)
 
+    # ---- first-run setup ---------------------------------------------------
+    @app.get("/catalog")
+    def get_catalog():
+        return catalog()
+
+    @app.get("/setup")
+    def read_setup(ui=Depends(instance)):
+        _, inst = ui
+        return get_setup(inst.conn)
+
+    @app.post("/setup")
+    def new_setup(body: NewSetup, ui=Depends(instance)):
+        user, inst = ui
+        plan = PLANS[user["plan"]]
+        try:
+            return make_setup(inst.conn, body.about, body.tasks, plan, setup_client(plan, inst), clock())
+        except LimitReached as e:
+            raise HTTPException(403, str(e))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
     # ---- reminders and notifications ---------------------------------------
     @app.get("/reminders")
     def reminders(ui=Depends(instance)):
@@ -256,7 +326,10 @@ def _default_app() -> FastAPI:
     twilio_ready = os.environ.get("TWILIO_ACCOUNT_SID") and os.environ.get("TWILIO_AUTH_TOKEN") and (
         os.environ.get("TWILIO_MESSAGING_SERVICE_SID") or os.environ.get("TWILIO_FROM"))
     sms = TwilioSmsSender() if twilio_ready else SmsNotConfigured()
-    return create_app(Accounts(conn, data / "instances", sms, google_verifier()))
+    guest = os.environ.get("AUTOPILOT_TEST_SIGNIN", "").lower() in ("1", "true", "on", "yes")
+    return create_app(Accounts(conn, data / "instances", sms, google_verifier()),
+                      guest_signin=guest, guest_limit=int(os.environ.get("AUTOPILOT_TEST_SIGNIN_LIMIT", "25")),
+                      phone_signin=bool(twilio_ready))
 
 
 class SmsNotConfigured:

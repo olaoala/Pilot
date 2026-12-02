@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import { useApi, useIsDemo, useSession } from "../../auth/session";
 import { Body, Button, Card, ErrorText, Screen } from "../../components/ui";
@@ -28,7 +29,13 @@ export default function Me() {
           <Body muted>Signed in with</Body>
           {signIns.map((s) => (
             <Body key={`${s.provider}:${s.subject}`}>
-              {s.provider === "phone" ? `Phone ${s.subject}` : s.provider === "google" ? `Google ${s.email ?? ""}` : s.subject}
+              {s.provider === "phone"
+                ? `Phone ${s.subject}`
+                : s.provider === "google"
+                  ? `Google ${s.email ?? ""}`
+                  : s.provider === "guest"
+                    ? "Test account (no sign-in)"
+                    : s.subject}
             </Body>
           ))}
         </Card>
@@ -43,6 +50,7 @@ export default function Me() {
           </Card>
         ) : null}
         <ErrorText>{me.error ?? usage.error}</ErrorText>
+        <Button title="Redo setup" kind="secondary" onPress={() => router.push("/setup")} />
         <Button title={demo ? "Leave sample data" : "Sign out"} kind="danger" onPress={signOut} />
         <Body muted>Server: {API_URL}</Body>
       </Screen>

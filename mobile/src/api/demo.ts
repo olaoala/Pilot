@@ -1,7 +1,7 @@
 // Sample-data mode: lets someone tap through the whole app without signing in.
 // Everything lives in memory on the phone; nothing reaches the server and nothing is sent.
 import type { Client } from "./client";
-import type { Approval, Notification, Reminder, RequestResult } from "./types";
+import type { Approval, Connector, Notification, Reminder, RequestResult, Setup, TaskPlan } from "./types";
 
 export const DEMO_TOKEN = "demo";
 
@@ -12,6 +12,30 @@ const fakeHash = () => `demo_${nextId++}`;
 let approvals: Approval[] = [];
 let reminders: Reminder[] = [];
 let notifications: Notification[] = [];
+let setup: Setup | null = null;
+
+const CONNECTORS: (Connector & { words: string[] })[] = [
+  { id: "reminders", name: "Reminders", status: "ready", words: ["remind", "every", "daily", "weekly", "pay", "bill"] },
+  { id: "email", name: "Email", status: "test", words: ["email", "mail", "reply", "invoice", "client", "follow up"] },
+  { id: "calendar", name: "Calendar", status: "test", words: ["meeting", "calendar", "schedule", "book", "appointment"] },
+  { id: "whatsapp", name: "WhatsApp Business", status: "coming", words: ["whatsapp", "customer", "order"] },
+  { id: "sms", name: "Text messages", status: "coming", words: ["text ", "sms"] },
+  { id: "calls", name: "Phone calls", status: "coming", words: ["call ", "phone"] },
+];
+
+function samplePlan(task: string): TaskPlan {
+  const t = ` ${task.toLowerCase()} `;
+  const picked = CONNECTORS.filter((c) => c.words.some((w) => t.includes(w)));
+  const connectors = (picked.length ? picked : [CONNECTORS[1]]).map(({ words: _w, ...c }) => c);
+  const kind = /every|daily|weekly|monthly/.test(t) ? "scheduled" : /remind/.test(t) ? "reminder" : "delegated";
+  return {
+    task,
+    kind,
+    connectors,
+    why: `Matched words in your task to ${connectors.map((c) => c.name).join(", ")}.`,
+    first_step: kind === "delegated" ? task : "",
+  };
+}
 
 function reset() {
   approvals = [
@@ -46,6 +70,7 @@ function reset() {
     { id: 1, text: "Call the tailor about the aso ebi", due_at: hours(3), status: "scheduled" },
     { id: 2, text: "Pay NEPA bill", due_at: hours(-20), status: "sent" },
   ];
+  setup = null;
   notifications = [
     { id: 1, at: hours(-20), kind: "reminder", text: "Pay NEPA bill" },
     {
@@ -137,5 +162,20 @@ export function demoClient(): Client {
       await wait();
       return [...notifications];
     },
+    getSetup: async () => setup,
+    saveSetup: async (about, tasks) => {
+      await wait();
+      if (tasks.length > 3) throw new Error("Your plan allows 3 tasks.");
+      setup = {
+        about,
+        tasks,
+        summary: "Sample data: here's a first guess at the tools for your tasks.",
+        plan: tasks.map(samplePlan),
+        made_by: "basic",
+        at: new Date().toISOString(),
+      };
+      return setup;
+    },
+    status: async () => ({ ai: false, phone_sign_in: false, test_sign_in: false }),
   };
 }

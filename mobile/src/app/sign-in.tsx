@@ -1,5 +1,5 @@
 import { Redirect } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { auth } from "../api/client";
@@ -14,6 +14,14 @@ export default function SignIn() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [testSignIn, setTestSignIn] = useState(false);
+
+  useEffect(() => {
+    auth
+      .status()
+      .then((s) => setTestSignIn(s.test_sign_in))
+      .catch(() => undefined);
+  }, []);
 
   if (token) return <Redirect href="/" />;
 
@@ -86,6 +94,22 @@ export default function SignIn() {
             <Button title="Continue with Google" kind="secondary" onPress={() => undefined} disabled />
             <Body muted>Google sign-in arrives with the installable app build.</Body>
           </View>
+
+          {testSignIn ? (
+            <View style={{ gap: 6, marginTop: 12 }}>
+              <Button
+                title="Test without signing in"
+                busy={busy}
+                onPress={() =>
+                  run(async () => {
+                    const res = await auth.guest();
+                    await signIn(res.token);
+                  })
+                }
+              />
+              <Body muted>Makes a throwaway test account on the real server. Emails go to a test outbox, never out.</Body>
+            </View>
+          ) : null}
 
           <View style={{ gap: 6, marginTop: 12 }}>
             <Button title="Try with sample data" kind="secondary" onPress={() => signIn(DEMO_TOKEN)} />

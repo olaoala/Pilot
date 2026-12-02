@@ -4,6 +4,8 @@ import type {
   Notification,
   Reminder,
   RequestResult,
+  ServerStatus,
+  Setup,
   SignInResult,
   Usage,
   User,
@@ -71,6 +73,9 @@ export function api(token: string | null) {
       c<Reminder>("/reminders", "POST", { text, due_at }),
     notifications: (after?: number) =>
       c<Notification[]>(`/notifications${after ? `?after=${after}` : ""}`),
+    getSetup: () => c<Setup | null>("/setup"),
+    saveSetup: (about: string, tasks: string[]) => c<Setup>("/setup", "POST", { about, tasks }),
+    status: () => call<ServerStatus>("/status"),
   };
 }
 
@@ -83,4 +88,7 @@ export const auth = {
     call<SignInResult>("/auth/phone/verify", { method: "POST", body: { phone, code } }),
   google: (id_token: string) =>
     call<SignInResult>("/auth/google", { method: "POST", body: { id_token } }),
+  /** A throwaway test account; only works while test sign-in is switched on at the server. */
+  guest: () => call<SignInResult>("/auth/guest", { method: "POST" }),
+  status: () => call<ServerStatus>("/status"),
 };

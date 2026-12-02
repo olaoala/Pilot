@@ -1,12 +1,25 @@
-import { Redirect } from "expo-router";
+import { Redirect, router } from "expo-router";
+import { useEffect } from "react";
 import { Tabs } from "expo-router/js-tabs";
 import { ActivityIndicator, View } from "react-native";
-import { useSession } from "../../auth/session";
+import { useApi, useSession } from "../../auth/session";
 import { colors } from "../../components/ui";
 
 // Tabs grow with the plan: Outreach, Follow-ups, Contacts and Calls slot in here later.
 export default function TabsLayout() {
   const { ready, token } = useSession();
+  const client = useApi();
+
+  // First run: no setup yet, so introduce yourself before home.
+  useEffect(() => {
+    if (!ready || !token) return;
+    client
+      .getSetup()
+      .then((s) => {
+        if (!s) router.replace("/setup");
+      })
+      .catch(() => undefined);
+  }, [ready, token, client]);
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg }}>

@@ -203,13 +203,60 @@ def test_server_starts_with_no_keys_at_all(tmp_path, monkeypatch):
     assert r.status_code == 400 and "Google" in r.json()["detail"]
 
 
-def test_requests_say_drafting_is_not_ready_without_a_claude_key(tmp_path, monkeypatch):
+def test_without_a_claude_key_requests_get_a_basic_draft_that_still_waits(tmp_path, monkeypatch):
     import autopilot.api as api
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     accounts = Accounts(sqlite3.connect(":memory:", check_same_thread=False), tmp_path / "i", FakeSms(), fake_google)
-    client = TestClient(api.create_app(accounts, clock=lambda: NOW))   # the real Claude drafter factory
+    client = TestClient(api.create_app(accounts, clock=lambda: NOW))   # the real drafter factory
     h = sign_in(client)
-    r = client.post("/requests", headers=h, json={"instruction": "Email Bola"})
-    assert r.status_code == 200 and r.json()["status"] == "failed"
-    assert "isn't switched on yet" in r.json()["notices"][0]
+    assert client.get("/status").json()["ai"] is False
+    r = client.post("/requests", headers=h, json={"instruction": "Email bola@example.com about Friday"}).json()
+    assert r["status"] == "waiting_for_you"
+    args = r["prompt"]["args"]
+    assert args["to"] == ["bola@example.com"] and "Basic draft" in args["body"]
+    r = client.post("/requests", headers=h, json={"instruction": "Tell Bola I'm running late"}).json()
+    assert r["prompt"]["args"]["to"] == ["[who should get this?]"]
     assert client.post("/reminders", headers=h, json={"text": "x", "due_at": NOW.isoformat()}).status_code == 201
+
+
+def test_test_sign_in_is_off_unless_switched_on(env):
+    client, *_ = env
+    assert client.post("/auth/guest").status_code == 404
+    assert client.get("/status").json()["test_sign_in"] is False
+
+
+def test_test_sign_in_makes_separate_throwaway_accounts_up_to_a_limit(tmp_path):
+    accounts = Accounts(sqlite3.connect(":memory:", check_same_thread=False), tmp_path / "i", FakeSms(), fake_google)
+    client = TestClient(create_app(accounts, drafter_factory=drafter_factory, clock=lambda: NOW,
+                                   guest_signin=True, guest_limit=2))
+    assert client.get("/status").json()["test_sign_in"] is True
+    a = client.post("/auth/guest").json()
+    b = client.post("/auth/guest").json()
+    assert a["new_account"] and b["new_account"] and a["user_id"] != b["user_id"]
+    r = client.post("/auth/guest")
+    assert r.status_code == 403 and "full" in r.json()["detail"]
+    ha = {"Authorization": f"Bearer {a['token']}"}
+    hb = {"Authorization": f"Bearer {b['token']}"}
+    rid = client.post("/requests", headers=ha, json={"instruction": "hi"}).json()["id"]
+    assert client.get("/approvals", headers=hb).json() == []
+    assert client.post(f"/approvals/{rid}", headers=hb, json={"action": "reject"}).status_code == 404
+
+
+def test_setup_picks_tools_and_is_saved(env, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    client, *_ = env
+    h = sign_in(client)
+    assert client.get("/setup", headers=h).json() is None
+    assert {c["id"] for c in client.get("/catalog").json()} >= {"email", "reminders", "whatsapp"}
+    body = {"about": "I run a small bakery in Lagos.",
+            "tasks": ["Reply to customer orders on WhatsApp", "Remind me to pay suppliers every Friday",
+                      "Email clients their invoices"]}
+    plan = client.post("/setup", headers=h, json=body).json()
+    assert plan["made_by"] == "basic" and len(plan["plan"]) == 3
+    ids = [{c["id"] for c in t["connectors"]} for t in plan["plan"]]
+    assert "whatsapp" in ids[0] and "reminders" in ids[1] and "email" in ids[2]
+    assert plan["plan"][1]["kind"] == "scheduled"
+    assert client.get("/setup", headers=h).json()["about"] == body["about"]
+    body["tasks"].append("A fourth task")
+    r = client.post("/setup", headers=h, json=body)
+    assert r.status_code == 403 and "3 tasks" in r.json()["detail"]

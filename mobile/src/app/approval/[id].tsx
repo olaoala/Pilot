@@ -56,7 +56,11 @@ export default function ApprovalScreen() {
   }
 
   const d = describe(draft);
-  const fields = Object.entries(draft.args).filter(([, v]) => typeof v === "string") as [string, string][];
+  // Text fields as they are; lists (like email recipients) shown and edited as "a, b".
+  const fields: [string, string][] = Object.entries(draft.args).flatMap(([k, v]): [string, string][] =>
+    typeof v === "string" ? [[k, v]] : Array.isArray(v) ? [[k, v.join(", ")]] : [],
+  );
+  const shown = Object.fromEntries(fields);
 
   return (
     <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
@@ -92,7 +96,11 @@ export default function ApprovalScreen() {
               title="Save changes"
               busy={busy === "edit"}
               onPress={() => {
-                const changed = Object.fromEntries(Object.entries(editing).filter(([k, v]) => draft.args[k] !== v));
+                const changed = Object.fromEntries(
+                  Object.entries(editing)
+                    .filter(([k, v]) => shown[k] !== v)
+                    .map(([k, v]) => [k, Array.isArray(draft.args[k]) ? v.split(",").map((x) => x.trim()).filter(Boolean) : v]),
+                );
                 if (Object.keys(changed).length === 0) return setEditing(null);
                 act("edit", () => client.decide(draft.id, { action: "edit", args: changed }), "Changes saved");
               }}

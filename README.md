@@ -156,6 +156,19 @@ messages a month. Paid plans are uncapped until pilot data sets their limits.
 Subscriptions go through Paystack, priced and billed in naira (not Stripe or dollars).
 No billing code exists yet; it arrives with subscriptions.
 
+## First-run setup and test sign-in
+
+`setup.py`: the person introduces themselves and lists up to 3 tasks (free plan), and
+Autopilot picks the connectors each task needs from a fixed catalogue (Reminders ready;
+Email and Calendar in test mode, nothing leaves the server; WhatsApp, texts, Slack, calls
+and contacts coming). With the Anthropic key Claude picks; without it a keyword match does
+a rough job and the result says `made_by: "basic"`. Likewise, without the key a plain email
+template stands in for drafting, so the approval flow can be tried end to end.
+
+`POST /auth/guest` makes a throwaway test account when `AUTOPILOT_TEST_SIGNIN=1`
+(on in `fly.toml` for now, capped by `AUTOPILOT_TEST_SIGNIN_LIMIT`, default 25).
+Turn it off before launch.
+
 ## Mobile app
 
 `mobile/` is the phone app (React Native with Expo, TypeScript). It signs in by phone code,
