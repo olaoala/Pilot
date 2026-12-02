@@ -111,6 +111,10 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
             return {"id": thread_id, "status": "waiting_for_you", "prompt": out["__interrupt__"][0].value}
         return {"id": thread_id, "status": out.get("status"), "notices": out.get("notices", [])}
 
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True}
+
     # ---- sign-in -------------------------------------------------------------
     @app.post("/auth/phone/start")
     def phone_start(body: PhoneStart):

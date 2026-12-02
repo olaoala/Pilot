@@ -51,3 +51,18 @@ def test_one_broken_user_does_not_stop_the_others(tmp_path):
     results = tick_all([bad, good], T0)
     assert "error" in results[str(bad)]
     assert results[str(good)]["reminders"] == [1]
+
+
+def test_runner_discovers_new_users_each_tick(tmp_path):
+    from autopilot.runner import discover
+    d = tmp_path / "instances"
+    d.mkdir()
+    make_user(d / "a.db", T0)
+    clock = {"t": T0}
+
+    def fake_sleep(_):
+        make_user(d / "b.db", T0)          # a new user signs up between ticks
+        clock["t"] += timedelta(minutes=1)
+
+    run(lambda: discover(d), max_ticks=2, clock=lambda: clock["t"], sleep=fake_sleep)
+    assert len(fired(d / "a.db")) == 1 and len(fired(d / "b.db")) == 1

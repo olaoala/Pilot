@@ -106,7 +106,10 @@ user's instance is opened, so one user can never reach another's drafts.
 | `GET /reminders`, `POST /reminders` | Reminders, within the plan's limit |
 | `GET /notifications?after=<id>` | New notifications (polling until push exists) |
 
-Run it with `uvicorn autopilot.api:app` after setting `ANTHROPIC_API_KEY`, the
+Run the whole backend (API plus reminder runner) with `python -m autopilot.serve`.
+Hosting is Fly.io for the backend: see `Dockerfile`, `fly.toml` and `DEPLOY.md`.
+Netlify is for the website only, since the backend needs Python, a disk and an
+always-on runner. You can also run the API alone with `uvicorn autopilot.api:app` after setting `ANTHROPIC_API_KEY`, the
 Twilio settings and optionally `AUTOPILOT_DATA_DIR`. Interactive docs are at
 `/docs`. Run `python -m autopilot.runner` alongside it for reminders and deadlines.
 
@@ -155,5 +158,5 @@ No billing code exists yet; it arrives with subscriptions.
 
 ## Not yet built
 
-The Android Google client ID (needs the app signing key), push notifications, HTTPS hosting, real connectors,
+The Android Google client ID (needs the app signing key), push notifications, a first deploy to Fly.io, real connectors,
 per-user containers and the control plane come next in Phase 1.
