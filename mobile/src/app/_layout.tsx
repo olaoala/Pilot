@@ -10,7 +10,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="sign-in" />
-        <Stack.Screen name="setup" />
+        <Stack.Screen name="onboarding" />
         <Stack.Screen name="approval/[id]" options={{ headerShown: true, title: "Draft", presentation: "modal" }} />
       </Stack>
     </SessionProvider>

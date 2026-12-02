@@ -240,23 +240,3 @@ def test_test_sign_in_makes_separate_throwaway_accounts_up_to_a_limit(tmp_path):
     rid = client.post("/requests", headers=ha, json={"instruction": "hi"}).json()["id"]
     assert client.get("/approvals", headers=hb).json() == []
     assert client.post(f"/approvals/{rid}", headers=hb, json={"action": "reject"}).status_code == 404
-
-
-def test_setup_picks_tools_and_is_saved(env, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    client, *_ = env
-    h = sign_in(client)
-    assert client.get("/setup", headers=h).json() is None
-    assert {c["id"] for c in client.get("/catalog").json()} >= {"email", "reminders", "whatsapp"}
-    body = {"about": "I run a small bakery in Lagos.",
-            "tasks": ["Reply to customer orders on WhatsApp", "Remind me to pay suppliers every Friday",
-                      "Email clients their invoices"]}
-    plan = client.post("/setup", headers=h, json=body).json()
-    assert plan["made_by"] == "basic" and len(plan["plan"]) == 3
-    ids = [{c["id"] for c in t["connectors"]} for t in plan["plan"]]
-    assert "whatsapp" in ids[0] and "reminders" in ids[1] and "email" in ids[2]
-    assert plan["plan"][1]["kind"] == "scheduled"
-    assert client.get("/setup", headers=h).json()["about"] == body["about"]
-    body["tasks"].append("A fourth task")
-    r = client.post("/setup", headers=h, json=body)
-    assert r.status_code == 403 and "3 tasks" in r.json()["detail"]

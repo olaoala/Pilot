@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { auth } from "../api/client";
-import { DEMO_TOKEN } from "../api/demo";
 import { useSession } from "../auth/session";
 import { Body, Button, ErrorText, Field, Screen, Title, colors } from "../components/ui";
 
@@ -110,11 +109,6 @@ export default function SignIn() {
               <Body muted>Makes a throwaway test account on the real server. Emails go to a test outbox, never out.</Body>
             </View>
           ) : null}
-
-          <View style={{ gap: 6, marginTop: 12 }}>
-            <Button title="Try with sample data" kind="secondary" onPress={() => signIn(DEMO_TOKEN)} />
-            <Body muted>Look around with made-up drafts and reminders. Nothing is sent.</Body>
-          </View>
         </Screen>
       </KeyboardAvoidingView>
     </SafeAreaView>
