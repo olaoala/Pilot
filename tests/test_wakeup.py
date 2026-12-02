@@ -43,8 +43,10 @@ def test_missed_deadline_expires_and_nothing_is_sent(inst):
 
 def test_delayed_approval_is_nudged_at_remind_time_then_can_be_approved(inst):
     cfg = {"configurable": {"thread_id": "T2"}}
-    start(inst, "T2", deadline=(T0 + timedelta(days=2)).isoformat())
-    inst.graph.invoke(Command(resume={"action": "delay", "until": T0.isoformat()}), cfg)
+    # The deadline must be in the real future: sending checks the approval against the real clock.
+    start(inst, "T2", deadline=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat())
+    inst.graph.invoke(Command(resume={"action": "delay", "until": T0.isoformat(),
+                                      "at": (T0 - timedelta(hours=1)).isoformat()}), cfg)
     assert tick(inst, T0 - timedelta(minutes=1))["nudged"] == []
     assert tick(inst, T0)["nudged"] == ["T2"]
     assert tick(inst, T0 + timedelta(minutes=1))["nudged"] == []   # nudged once
