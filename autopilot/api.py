@@ -37,7 +37,16 @@ Clock = Callable[[], datetime]
 DrafterFactory = Callable[[Plan, Instance], Drafter]
 
 
+def _drafting_not_ready(request: dict[str, Any]):
+    from .delegated import DraftError
+    raise DraftError("Drafting isn't switched on yet. Please try again later.")
+
+
 def claude_drafter_factory(plan: Plan, inst: Instance) -> Drafter:
+    import os
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        # No Claude key yet: everything else works, and requests say drafting isn't ready.
+        return _drafting_not_ready
     from .claude_drafter import EMAIL_TOOL, ClaudeDrafter
     from .gateway import ModelGateway
     return ClaudeDrafter(plan, [EMAIL_TOOL], ModelGateway(inst.conn, plan))

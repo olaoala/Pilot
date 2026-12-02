@@ -23,8 +23,8 @@ of it. A second copy (encrypted backups) comes before real users.
 
 These are stored encrypted on Fly and never go in the repo.
 
-    fly secrets set ANTHROPIC_API_KEY=...
-    fly secrets set TWILIO_ACCOUNT_SID=... TWILIO_AUTH_TOKEN=... TWILIO_MESSAGING_SERVICE_SID=...
+    fly secrets set ANTHROPIC_API_KEY=...        # optional at first: without it, drafting says "not switched on yet"
+    fly secrets set TWILIO_ACCOUNT_SID=... TWILIO_AUTH_TOKEN=... TWILIO_MESSAGING_SERVICE_SID=...   # optional at first: without it, only Google sign-in works
 
 The Google client IDs are already in the code, because they aren't secret.
 

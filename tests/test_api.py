@@ -191,12 +191,25 @@ def test_health_check_needs_no_sign_in(env):
     assert client.get("/healthz").json() == {"ok": True}
 
 
-def test_server_starts_without_twilio_and_phone_sign_in_says_so(tmp_path, monkeypatch):
+def test_server_starts_with_no_keys_at_all(tmp_path, monkeypatch):
     import autopilot.api as api
-    for k in ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_MESSAGING_SERVICE_SID", "TWILIO_FROM"]:
+    for k in ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_MESSAGING_SERVICE_SID", "TWILIO_FROM",
+              "ANTHROPIC_API_KEY"]:
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("AUTOPILOT_DATA_DIR", str(tmp_path))
     client = TestClient(api._default_app())
     assert client.get("/healthz").json() == {"ok": True}
     r = client.post("/auth/phone/start", json={"phone": "08031234567"})
     assert r.status_code == 400 and "Google" in r.json()["detail"]
+
+
+def test_requests_say_drafting_is_not_ready_without_a_claude_key(tmp_path, monkeypatch):
+    import autopilot.api as api
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    accounts = Accounts(sqlite3.connect(":memory:", check_same_thread=False), tmp_path / "i", FakeSms(), fake_google)
+    client = TestClient(api.create_app(accounts, clock=lambda: NOW))   # the real Claude drafter factory
+    h = sign_in(client)
+    r = client.post("/requests", headers=h, json={"instruction": "Email Bola"})
+    assert r.status_code == 200 and r.json()["status"] == "failed"
+    assert "isn't switched on yet" in r.json()["notices"][0]
+    assert client.post("/reminders", headers=h, json={"text": "x", "due_at": NOW.isoformat()}).status_code == 201
