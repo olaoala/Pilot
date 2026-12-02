@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, created_at TEXT NOT NULL,
     plan TEXT NOT NULL DEFAULT 'free', instance_path TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS identities (
-    provider TEXT NOT NULL CHECK (provider IN ('phone', 'google')),
+    provider TEXT NOT NULL CHECK (provider IN ('phone', 'google', 'guest')),
     subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
     email TEXT, created_at TEXT NOT NULL,
     PRIMARY KEY (provider, subject));
@@ -84,6 +84,19 @@ CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
 """
+
+
+def _allow_guest_identities(conn: sqlite3.Connection) -> None:
+    """Databases made before test sign-in only allow phone and Google identities.
+    SQLite can't change a CHECK in place, so copy the table once into the new shape."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name='identities'").fetchone()[0]
+    if "'guest'" in sql:
+        return
+    with conn:
+        conn.execute("ALTER TABLE identities RENAME TO identities_old")
+        conn.executescript(SCHEMA.split("CREATE TABLE IF NOT EXISTS otp_codes")[0])
+        conn.execute("INSERT INTO identities SELECT provider, subject, user_id, email, created_at FROM identities_old")
+        conn.execute("DROP TABLE identities_old")
 
 
 def normalize_phone(raw: str, default_region: str = "NG") -> str:
@@ -128,6 +141,7 @@ class Accounts:
         self.instances_dir.mkdir(parents=True, exist_ok=True)
         conn.executescript(SCHEMA)
         conn.commit()
+        _allow_guest_identities(conn)
 
     # ---- accounts --------------------------------------------------------
     def _user_for(self, provider: str, subject: str) -> str | None:
@@ -227,6 +241,16 @@ class Accounts:
         if not claims.get("email_verified"):
             raise AuthError("Please use a Google account with a verified email.")
         return self._sign_in("google", claims["sub"], now, email=claims.get("email"), link_to=link_to)
+
+    # ---- test accounts -----------------------------------------------------
+    def create_guest(self, now: datetime | None = None, *, limit: int = 25) -> dict[str, Any]:
+        """A throwaway account for testing, with no phone or Google. The caller decides
+        whether test sign-in is switched on; `limit` caps how many can ever exist."""
+        now = now or utcnow()
+        made = self.conn.execute("SELECT COUNT(*) FROM identities WHERE provider='guest'").fetchone()[0]
+        if made >= limit:
+            raise AuthError("Test sign-in is full. Please sign in with your phone or Google.")
+        return self._sign_in("guest", uuid.uuid4().hex, now)
 
     # ---- sessions --------------------------------------------------------
     def _new_session(self, user_id: str, now: datetime) -> str:

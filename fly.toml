@@ -8,6 +8,8 @@ primary_region = "jnb"         # Johannesburg, the closest Fly region to Nigeria
 [env]
   AUTOPILOT_DATA_DIR = "/data"
   PORT = "8080"
+  # Throwaway test accounts (no phone or Google), capped at 25. Remove before launch.
+  AUTOPILOT_TEST_SIGNIN = "1"
 
 [[mounts]]
   source = "autopilot_data"

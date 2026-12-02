@@ -43,3 +43,27 @@ export type Usage = {
   spent_usd: number;
   by_model: Record<string, { calls: number; cost_usd: number }>;
 };
+
+export type ConnectorStatus = "ready" | "test" | "coming";
+
+export type Connector = { id: string; name: string; does?: string; status: ConnectorStatus };
+
+export type TaskPlan = {
+  task: string;
+  kind: "reminder" | "scheduled" | "delegated" | "suggestion";
+  connectors: Connector[];
+  why: string;
+  first_step: string;
+};
+
+export type Setup = {
+  about: string;
+  tasks: string[];
+  summary: string;
+  plan: TaskPlan[];
+  /** "ai" when Claude picked the tools, "basic" when keyword matching stood in. */
+  made_by: "ai" | "basic";
+  at: string;
+};
+
+export type ServerStatus = { ai: boolean; phone_sign_in: boolean; test_sign_in: boolean };
