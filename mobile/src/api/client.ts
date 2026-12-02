@@ -74,6 +74,8 @@ export function api(token: string | null) {
   };
 }
 
+export type Client = ReturnType<typeof api>;
+
 /** Sign-in calls; these don't need a token. */
 export const auth = {
   startPhone: (phone: string) => call<unknown>("/auth/phone/start", { method: "POST", body: { phone } }),

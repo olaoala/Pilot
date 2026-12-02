@@ -1,5 +1,5 @@
 import { ScrollView } from "react-native";
-import { useApi, useSession } from "../../auth/session";
+import { useApi, useIsDemo, useSession } from "../../auth/session";
 import { Body, Button, Card, ErrorText, Screen } from "../../components/ui";
 import { API_URL } from "../../config";
 import { useLoad } from "../../lib/useLoad";
@@ -7,6 +7,7 @@ import { useLoad } from "../../lib/useLoad";
 export default function Me() {
   const client = useApi();
   const { signOut } = useSession();
+  const demo = useIsDemo();
   const me = useLoad(() => client.me());
   const usage = useLoad(() => client.usage());
 
@@ -16,13 +17,18 @@ export default function Me() {
   return (
     <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
       <Screen style={{ paddingTop: 8 }}>
+        {demo ? (
+          <Card>
+            <Body>You're looking at sample data. Nothing you do here is sent or saved.</Body>
+          </Card>
+        ) : null}
         <Card>
           <Body muted>Plan</Body>
           <Body>{me.data ? (me.data.plan === "free" ? "Free" : me.data.plan) : "…"}</Body>
           <Body muted>Signed in with</Body>
           {signIns.map((s) => (
             <Body key={`${s.provider}:${s.subject}`}>
-              {s.provider === "phone" ? `Phone ${s.subject}` : `Google ${s.email ?? ""}`}
+              {s.provider === "phone" ? `Phone ${s.subject}` : s.provider === "google" ? `Google ${s.email ?? ""}` : s.subject}
             </Body>
           ))}
         </Card>
@@ -37,7 +43,7 @@ export default function Me() {
           </Card>
         ) : null}
         <ErrorText>{me.error ?? usage.error}</ErrorText>
-        <Button title="Sign out" kind="danger" onPress={signOut} />
+        <Button title={demo ? "Leave sample data" : "Sign out"} kind="danger" onPress={signOut} />
         <Body muted>Server: {API_URL}</Body>
       </Screen>
     </ScrollView>
