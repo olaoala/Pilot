@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import { useApi, useSession } from "../../auth/session";
+import { useOnboarding } from "../../onboarding/store";
 import { Body, Button, Card, ErrorText, Screen } from "../../components/ui";
 import { API_URL } from "../../config";
 import { useLoad } from "../../lib/useLoad";
@@ -8,6 +9,7 @@ import { useLoad } from "../../lib/useLoad";
 export default function Me() {
   const client = useApi();
   const { signOut } = useSession();
+  const ob = useOnboarding();
   const me = useLoad(() => client.me());
   const usage = useLoad(() => client.usage());
 
@@ -19,7 +21,10 @@ export default function Me() {
       <Screen style={{ paddingTop: 8 }}>
         <Card>
           <Body muted>Plan</Body>
-          <Body>{me.data ? (me.data.plan === "free" ? "Free" : me.data.plan) : "…"}</Body>
+          <Body>
+            {me.data ? me.data.plan[0].toUpperCase() + me.data.plan.slice(1) : "…"}
+            {me.data?.paid_until ? ` · paid until ${new Date(me.data.paid_until).toLocaleDateString("en-GB")}` : ""}
+          </Body>
           <Body muted>Signed in with</Body>
           {signIns.map((s) => (
             <Body key={`${s.provider}:${s.subject}`}>
@@ -39,12 +44,20 @@ export default function Me() {
             <Body>
               {u.budget_usd == null
                 ? `$${u.spent_usd.toFixed(2)} used`
-                : `${Math.min(100, Math.round((u.spent_usd / u.budget_usd) * 100))}% of your free allowance used`}
+                : `${Math.min(100, Math.round((u.spent_usd / u.budget_usd) * 100))}% of this month's allowance used`}
             </Body>
           </Card>
         ) : null}
         <ErrorText>{me.error ?? usage.error}</ErrorText>
-        <Button title="Redo onboarding" kind="secondary" onPress={() => router.push("/onboarding")} />
+        <Button title="Change plan" kind="secondary" onPress={() => router.push("/plans")} />
+        <Button
+          title="Redo onboarding"
+          kind="secondary"
+          onPress={() => {
+            ob.reset();
+            router.push("/onboarding");
+          }}
+        />
         <Button title="Sign out" kind="danger" onPress={signOut} />
         <Body muted>Server: {API_URL}</Body>
       </Screen>

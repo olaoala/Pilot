@@ -36,7 +36,7 @@ export default function Ask() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         <Screen style={{ paddingTop: 8 }}>
-          <Body muted>Tell Autopilot what to do. It drafts it and asks you before anything goes out.</Body>
+          <Body muted>Tell Robin what to do. It drafts it and asks you before anything goes out.</Body>
           <Field
             label="What should I do?"
             placeholder="Email Tunde to confirm Friday's 2pm meeting"

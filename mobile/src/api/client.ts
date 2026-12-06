@@ -4,10 +4,12 @@ import type {
   Notification,
   Reminder,
   RequestResult,
+  Analysis,
   Answers,
+  AutomateList,
   Onboarding,
+  Plans,
   Questions,
-  Recommendation,
   ServerStatus,
   SignInResult,
   Usage,
@@ -44,7 +46,7 @@ export async function call<T>(
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch {
-    throw new ApiError(0, "Can't reach Autopilot. Check your connection and try again.");
+    throw new ApiError(0, "Can't reach Robin. Check your connection and try again.");
   }
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
@@ -77,18 +79,27 @@ export function api(token: string | null) {
     notifications: (after?: number) =>
       c<Notification[]>(`/notifications${after ? `?after=${after}` : ""}`),
     onboarding: () => c<Onboarding | null>("/onboarding"),
-    onboardingQuestions: () => c<Questions>("/onboarding/questions"),
-    recommend: (answers: Answers) => c<Recommendation>("/onboarding/recommend", "POST", { answers }),
-    finishOnboarding: (
-      answers: Answers,
-      picks: { id: string; settings: Answers }[],
-      goal: Record<string, string> | null,
-    ) => c<Onboarding>("/onboarding/finish", "POST", { answers, picks, goal }),
+    finishOnboarding: (answers: Answers, picks: { id: string; settings: Answers }[]) =>
+      c<Onboarding>("/onboarding/finish", "POST", { answers, picks }),
+    checkout: (plan: "pro" | "max", period: "week" | "month", email?: string) =>
+      c<{ reference: string; authorization_url: string }>("/billing/checkout", "POST", { plan, period, email }),
+    verifyPayment: (reference: string) =>
+      c<{ paid: boolean; plan: string }>(`/billing/verify/${encodeURIComponent(reference)}`),
+    testUpgrade: (plan: "free" | "pro" | "max") => c<{ plan: string }>("/billing/test-upgrade", "POST", { plan }),
     status: () => call<ServerStatus>("/status"),
   };
 }
 
 export type Client = ReturnType<typeof api>;
+
+/** Onboarding comes before sign-in, so these need no token. */
+export const open = {
+  questions: () => call<Questions>("/onboarding/questions"),
+  automate: (answers: Answers) => call<AutomateList>("/onboarding/automate", { method: "POST", body: { answers } }),
+  analyse: (answers: Answers, picks: string[]) =>
+    call<Analysis>("/onboarding/analyse", { method: "POST", body: { answers, picks } }),
+  plans: () => call<Plans>("/plans"),
+};
 
 /** Sign-in calls; these don't need a token. */
 export const auth = {

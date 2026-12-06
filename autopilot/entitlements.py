@@ -2,8 +2,12 @@
 
 Free plan: 1 goal, 3 standalone tasks (any mix of scheduled and repetitive),
 5 active reminders, and on WhatsApp Business 35 replies a day plus 35
-self-started (proactive) messages a month. Paid plans are uncapped here until
-their limits are set from pilot data.
+self-started (proactive) messages a month.
+
+Pro and Max follow the draft in "Robin plans draft: Free, Pro and Max" (6 Dec 2026):
+draft numbers for the pilot, to be tuned from real usage. Pro is the requirements
+doc's Personal plan; Max is its Business plan. "paid" is kept, uncapped, for accounts
+made before the tiers existed.
 """
 from __future__ import annotations
 
@@ -28,11 +32,15 @@ class Plan:
     # Monthly spend on model calls, in US dollars (provider billing currency).
     # Free is set at the pilot's ~$2 per user per month target; tune from pilot data.
     monthly_model_budget_usd: float | None
+    rank: int = 0                      # free 0, pro 1, max 2: higher plans include lower ones
 
 
-FREE = Plan("free", 1, 3, 5, 35, 35, "claude-haiku-5-5", monthly_model_budget_usd=2.00)
-PAID = Plan("paid", None, None, None, None, None, "claude-sonnet-5-5", monthly_model_budget_usd=None)
-PLANS = {p.name: p for p in (FREE, PAID)}
+# Free AI cap lowered from $2.00 to $0.50 a month (agreed 6 Dec 2026) so free users stay cheap.
+FREE = Plan("free", 1, 3, 5, 35, 35, "claude-haiku-5-5", monthly_model_budget_usd=0.50, rank=0)
+PRO = Plan("pro", 5, 15, 50, 100, 150, "claude-sonnet-5-5", monthly_model_budget_usd=4.00, rank=1)
+MAX = Plan("max", None, None, None, 300, 500, "claude-sonnet-5-5", monthly_model_budget_usd=10.00, rank=2)
+PAID = Plan("paid", None, None, None, None, None, "claude-sonnet-5-5", monthly_model_budget_usd=None, rank=2)
+PLANS = {p.name: p for p in (FREE, PRO, MAX, PAID)}
 
 COUNTED = {"goal": "goals", "task": "tasks", "reminder": "active_reminders"}
 

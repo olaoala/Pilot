@@ -147,27 +147,40 @@ and a delete that falsely claims to be read-only is still blocked.
 
 ## Plan limits
 
-`entitlements.py` enforces the free plan from Build Timeline v0.2: 1 goal, 3 tasks,
-5 active reminders, and WhatsApp caps of 35 replies a day and 35 self-started
-messages a month. Paid plans are uncapped until pilot data sets their limits.
+`entitlements.py` has three plans, from "Robin plans draft: Free, Pro and Max" (draft numbers for
+the pilot). Free: 1 goal, 3 automations, 5 active reminders, WhatsApp caps of 35 replies a day
+and 35 self-started messages a month, Claude Haiku 5.5, and a $0.50 monthly AI cap. Pro (the
+requirements doc's Personal plan): 5 goals, 15 automations, 50 reminders, 100 and 150 WhatsApp,
+Sonnet 5.5, $4 cap. Max (the Business plan): unlimited goals, automations and reminders, 300 and
+500 WhatsApp, stock tracking and business WhatsApp, Sonnet 5.5, $10 cap. `paid` stays, uncapped,
+for accounts made before the tiers.
 
-## Payments (decided)
+## Payments (Paystack, naira)
 
-Subscriptions go through Paystack, priced and billed in naira (not Stripe or dollars).
-No billing code exists yet; it arrives with subscriptions.
+`billing.py` sells Pro and Max as prepaid weeks or months in naira (Pro ₦14,500 a month or
+₦3,900 a week; Max ₦35,000 or ₦9,500; draft prices). The app opens Paystack's own page, so Robin
+never sees card details. Paystack confirms through `POST /billing/paystack/webhook` (checked by
+HMAC-SHA512 signature) and the app's `GET /billing/verify/{reference}`; either one upgrades the
+plan once, after checking the amount. When the period ends the account goes back to Free, and
+automations beyond Free's limit wait as "needs plan" until the person pays again.
+
+Payments stay off until `PAYSTACK_SECRET_KEY` is set as a Fly secret (and optionally
+`PAYSTACK_CALLBACK_URL`). Until then checkout says payments aren't on yet, and test accounts get
+`POST /billing/test-upgrade` to try Pro and Max for free while test sign-in is on.
 
 ## Onboarding and test sign-in
 
-`onboarding.py` follows the design doc "Autopilot: Onboarding and Free Tier Task Mapping":
-eight steps (sign up, about you, categories, what eats your time plus an optional goal,
-tools you use, pick your tasks, set up each task, permissions and preferences), about 20
-multi-select questions with "other", then a preview of tomorrow's morning brief. Answers
-become tags (`role:founder`, `pain:messages`, `tool:gmail`, `phone:ios`), tags rank the
-starter catalogue, and each task's capabilities map to the named tool that fits the
-person. The server enforces the free plan (1 goal, 3 tasks). Real free accounts see only
-tasks that are live; test accounts also see later-phase tasks as a labelled preview.
-Goals are filed by Claude when the key is set, otherwise by keywords (`made_by: "basic"`).
-Without the key, a plain email template stands in for drafting so approvals can be tried.
+`onboarding.py` follows the Figma design "Robin – Onboarding design" approved on 6 Dec 2026. All
+of it happens before sign-in, in six steps: about you (name, birthday as day and month, age
+range, phone, email, wake, sleep and brief times; the phone type is detected, never asked); what
+you do (search about 80 jobs or add your own, follow-ups for every job group, then what you look
+after outside work); what to automate (one merged list built from those answers, with the reason
+for each); details (Robin sorts the picks into categories itself and asks only what each needs);
+one goal with its own category; and the tools you use. Robin's analysis then greets the person,
+sums up what it heard and suggests Free, Pro or Max; the person chooses, signs in, and pays on
+Paystack for Pro or Max. `POST /onboarding/finish` stores everything; picks beyond the plan wait
+as `needs_plan`, and picks from later phases as `coming_soon`. Not-yet-live automations are only
+offered while test sign-in is on.
 
 `POST /auth/guest` makes a throwaway test account when `AUTOPILOT_TEST_SIGNIN=1`
 (on in `fly.toml` for now, capped by `AUTOPILOT_TEST_SIGNIN_LIMIT`, default 25).

@@ -183,7 +183,7 @@ def test_usage_starts_empty(env):
     client, *_ = env
     h = sign_in(client)
     u = client.get("/usage", headers=h).json()
-    assert u["spent_usd"] == 0 and u["budget_usd"] == 2.0
+    assert u["spent_usd"] == 0 and u["budget_usd"] == 0.5
 
 
 def test_health_check_needs_no_sign_in(env):
