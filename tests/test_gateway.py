@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from autopilot.claude_drafter import EMAIL_TOOL, ClaudeDrafter, DraftError
-from autopilot.entitlements import FREE, PAID, LimitReached
+from autopilot.entitlements import MAX, PRO, FREE, PAID, LimitReached
 from autopilot.gateway import ModelGateway, cost_usd
 from autopilot.runtime import open_instance
 
@@ -46,11 +46,11 @@ def test_each_call_is_recorded_with_its_cost(conn):
     haiku = report["by_model"]["claude-haiku-5-5"]
     assert haiku["calls"] == 2 and haiku["input_tokens"] == 2000
     assert report["spent_usd"] == pytest.approx(2 * (1000 * 0.10 + 200 * 0.50) / 1e6)
-    assert report["budget_usd"] == 2.00
+    assert report["budget_usd"] == 0.50
 
 
 def test_free_plan_is_refused_once_the_monthly_budget_is_spent(conn):
-    # One huge call costs $2.50, past the $2 free budget.
+    # One huge call costs $2.50, past the $0.50 free budget.
     client = FakeClient(input_tokens=5_000_000, output_tokens=4_000_000)
     gw = ModelGateway(conn, FREE, client, clock=lambda: NOW)
     gw.messages.create(max_tokens=10, messages=[])
@@ -67,6 +67,17 @@ def test_budget_resets_next_month(conn):
     now["t"] = datetime(2026, 12, 1, 0, 1, tzinfo=timezone.utc)
     gw.messages.create(max_tokens=10, messages=[])
     assert len(client.calls) == 2
+
+
+def test_pro_and_max_use_sonnet_with_their_own_caps(conn):
+    assert PRO.model == MAX.model == "claude-sonnet-5-5"
+    assert (PRO.monthly_model_budget_usd, MAX.monthly_model_budget_usd) == (4.00, 10.00)
+    client = FakeClient(input_tokens=500_000, output_tokens=200_000)  # $3.00 on Sonnet
+    gw = ModelGateway(conn, PRO, client, clock=lambda: NOW)
+    gw.messages.create(max_tokens=10, messages=[])
+    gw.messages.create(max_tokens=10, messages=[])   # $3 spent, under $4: allowed
+    with pytest.raises(LimitReached):
+        gw.messages.create(max_tokens=10, messages=[])  # $6 spent, past $4
 
 
 def test_paid_plan_uses_sonnet_and_is_not_capped(conn):

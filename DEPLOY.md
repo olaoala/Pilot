@@ -25,6 +25,8 @@ These are stored encrypted on Fly and never go in the repo.
 
     fly secrets set ANTHROPIC_API_KEY=...        # optional at first: without it, drafting says "not switched on yet"
     fly secrets set TWILIO_ACCOUNT_SID=... TWILIO_AUTH_TOKEN=... TWILIO_MESSAGING_SERVICE_SID=...   # optional at first: without it, only Google sign-in works
+    fly secrets set PAYSTACK_SECRET_KEY=sk_live_...   # optional at first: without it, Pro and Max checkout says payments are not on yet
+    # Then in the Paystack dashboard, set the webhook URL to https://autopilot-api.fly.dev/billing/paystack/webhook
 
 The Google client IDs are already in the code, because they aren't secret.
 

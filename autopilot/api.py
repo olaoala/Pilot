@@ -9,8 +9,12 @@ that one user's data.
                   POST /auth/guest              (throwaway test account; only if switched on)
                   POST /auth/link/phone, /auth/link/google   (add a second sign-in)
     Account       GET  /me, GET /usage
-    Onboarding    GET  /onboarding/questions, POST /onboarding/recommend, POST /onboarding/finish,
-                  GET  /onboarding          (the 8-step onboarding from the design doc)
+    Onboarding    GET  /onboarding/questions, POST /onboarding/automate, POST /onboarding/analyse
+                  (these three need no sign-in: onboarding comes before it)
+                  POST /onboarding/finish, GET /onboarding
+    Plans         GET  /plans, POST /billing/checkout, GET /billing/verify/{reference}
+                  POST /billing/paystack/webhook   (Paystack calls this; checked by signature)
+                  POST /billing/test-upgrade       (test accounts only, while test sign-in is on)
     Requests      POST /requests                -> Claude drafts, then it waits for you
     Approvals     GET  /approvals, POST /approvals/{id}   (approve, edit, reject, delay)
     Reminders     GET  /reminders, POST /reminders
@@ -27,11 +31,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from .auth import Accounts, AuthError
+from .billing import DRAFT_NOTE, PLAN_INFO, Billing, BillingError, PaymentsOff, period_end
 from .delegated import Drafter, build_delegated_graph
 from .entitlements import PLANS, LimitReached, Plan
 from .gate import utcnow
@@ -105,12 +110,25 @@ class Answers(BaseModel):
 
 class Pick(BaseModel):
     id: str
-    settings: dict[str, Any] = Field(default_factory=dict, description="Step 7 answers for this task.")
+    settings: dict[str, Any] = Field(default_factory=dict, description="Step 4 details for this automation.")
+
+
+class Analyse(Answers):
+    picks: list[str] = Field(max_length=60, description="Automation ids picked in step 3.")
 
 
 class Finish(Answers):
-    picks: list[Pick] = Field(max_length=20)
-    goal: dict[str, str] | None = Field(default=None, description="goal, deadline, done.")
+    picks: list[Pick] = Field(max_length=60)
+
+
+class Checkout(BaseModel):
+    plan: Literal["pro", "max"]
+    period: Literal["week", "month"] = "month"
+    email: str | None = Field(default=None, max_length=200, description="For the Paystack receipt.")
+
+
+class TestUpgrade(BaseModel):
+    plan: Literal["free", "pro", "max"]
 
 
 class NewReminder(BaseModel):
@@ -121,7 +139,8 @@ class NewReminder(BaseModel):
 def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_drafter_factory,
                clock: Clock = utcnow, guest_signin: bool = False, guest_limit: int = 25,
                phone_signin: bool = True, ai: Callable[[], bool] = ai_ready,
-               model_client: Callable[[Plan, Instance], Any] | None = None) -> FastAPI:
+               model_client: Callable[[Plan, Instance], Any] | None = None,
+               billing: Billing | None = None) -> FastAPI:
     """`guest_signin` turns on throwaway test accounts (no phone or Google); keep it off at launch.
     `model_client` gives onboarding its Claude client (goal filing); by default the gateway when AI is on."""
     def model_for(plan: Plan, inst: Instance):
@@ -132,7 +151,8 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
         from .gateway import ModelGateway
         return ModelGateway(inst.conn, plan)
 
-    app = FastAPI(title="Autopilot API", version="0.1.0")
+    billing = billing or Billing(accounts.conn)
+    app = FastAPI(title="Robin API", version="0.2.0")
 
     def fail(e: AuthError, status: int = 400):
         raise HTTPException(status, str(e))
@@ -143,7 +163,7 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
         if scheme.lower() != "bearer" or not token:
             raise HTTPException(401, "Please sign in.")
         try:
-            user = accounts.user(accounts.authenticate(token, clock()))
+            user = accounts.user(accounts.authenticate(token, clock()), clock())
         except AuthError as e:
             raise HTTPException(401, str(e))
         return {**user, "token": token}
@@ -278,7 +298,7 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
         out = graph_for(user, inst).invoke(Command(resume=decision), {"configurable": {"thread_id": thread_id}})
         return result(out, thread_id)
 
-    # ---- onboarding (design doc: 8 steps) ----------------------------------
+    # ---- onboarding (Figma design, 6 Dec 2026): before sign-in, then finish ------
     def is_test_account(user: dict) -> bool:
         return any(si["provider"] == "guest" for si in user.get("sign_ins", []))
 
@@ -286,13 +306,19 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
     def onboarding_questions():
         return ob.questions()
 
-    @app.post("/onboarding/recommend")
-    def onboarding_recommend(body: Answers, user: dict = Depends(current_user)):
-        return ob.recommend(body.answers, preview=is_test_account(user))
+    @app.post("/onboarding/automate")
+    def onboarding_automate(body: Answers):
+        # Not-yet-live automations are shown only while test sign-in is on (decided: test accounts only).
+        return ob.automate_options(body.answers, include_coming=guest_signin)
+
+    @app.post("/onboarding/analyse")
+    def onboarding_analyse(body: Analyse):
+        return ob.analyse(body.answers, body.picks)
 
     @app.get("/onboarding")
     def onboarding_state(ui=Depends(instance)):
-        _, inst = ui
+        user, inst = ui
+        ob.apply_plan(inst.conn, PLANS[user["plan"]])   # catches a prepaid period that ran out
         return ob.state(inst.conn, now=clock())
 
     @app.post("/onboarding/finish")
@@ -300,12 +326,71 @@ def create_app(accounts: Accounts, *, drafter_factory: DrafterFactory = claude_d
         user, inst = ui
         plan = PLANS[user["plan"]]
         try:
-            return ob.finish(inst.conn, body.answers, [p.model_dump() for p in body.picks], body.goal, plan,
+            return ob.finish(inst.conn, body.answers, [p.model_dump() for p in body.picks], plan,
                              preview=is_test_account(user), client=model_for(plan, inst), now=clock())
         except LimitReached as e:
             raise HTTPException(403, str(e))
         except ob.OnboardingError as e:
             raise HTTPException(422, str(e))
+
+    # ---- plans and Paystack -----------------------------------------------
+    def change_plan(user_id: str, plan: str, period: str | None) -> None:
+        current = accounts.user(user_id, clock())
+        until = period_end(current.get("paid_until") if current["plan"] != "free" else None, period, clock()) \
+            if period else None
+        accounts.set_plan(user_id, plan, until)
+        inst = open_instance(current["instance_path"])
+        try:
+            ob.apply_plan(inst.conn, PLANS[plan])
+        finally:
+            inst.close()
+
+    @app.get("/plans")
+    def plans():
+        return {"plans": PLAN_INFO, "note": DRAFT_NOTE, "payments_on": billing.on}
+
+    @app.post("/billing/checkout")
+    def checkout(body: Checkout, user: dict = Depends(current_user)):
+        email = body.email or next((s["email"] for s in user["sign_ins"] if s.get("email")), None) or ""
+        try:
+            return billing.checkout(user["id"], body.plan, body.period, email, clock())
+        except PaymentsOff as e:
+            raise HTTPException(503, str(e))
+        except BillingError as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/billing/verify/{reference}")
+    def verify_payment(reference: str, user: dict = Depends(current_user)):
+        try:
+            paid = billing.verify(reference, user["id"], clock())
+        except PaymentsOff as e:
+            raise HTTPException(503, str(e))
+        except BillingError as e:
+            raise HTTPException(404, str(e))
+        if paid and paid["new"]:
+            change_plan(paid["user_id"], paid["plan"], paid["period"])
+        return {"paid": bool(paid), "plan": accounts.user(user["id"], clock())["plan"]}
+
+    @app.post("/billing/paystack/webhook")
+    async def paystack_webhook(request: Request):
+        raw = await request.body()
+        try:
+            paid = billing.webhook(raw, request.headers.get("x-paystack-signature", ""), clock())
+        except PaymentsOff:
+            raise HTTPException(503, "Payments aren't switched on.")
+        except BillingError:
+            raise HTTPException(401, "Bad signature.")
+        if paid and paid["new"]:
+            change_plan(paid["user_id"], paid["plan"], paid["period"])
+        return {"ok": True}
+
+    @app.post("/billing/test-upgrade")
+    def test_upgrade(body: TestUpgrade, user: dict = Depends(current_user)):
+        """Lets test accounts try Pro and Max without paying. Off whenever test sign-in is off."""
+        if not guest_signin or not is_test_account(user):
+            raise HTTPException(404, "Not found")
+        change_plan(user["id"], body.plan, "week" if body.plan != "free" else None)
+        return {"plan": body.plan}
 
     # ---- reminders and notifications ---------------------------------------
     @app.get("/reminders")

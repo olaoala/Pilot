@@ -133,6 +133,14 @@ def google_verifier(client_ids: str | list[str] | None = None) -> Callable[[str]
     return verify
 
 
+def _add_paid_until(conn: sqlite3.Connection) -> None:
+    """Pro and Max are sold as prepaid periods; `paid_until` is when the current one ends."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+    if "paid_until" not in cols:
+        with conn:
+            conn.execute("ALTER TABLE users ADD COLUMN paid_until TEXT")
+
+
 class Accounts:
     def __init__(self, conn: sqlite3.Connection, instances_dir: str | Path, sms: SmsSender,
                  google_verify: Callable[[str], dict[str, Any]] | None = None):
@@ -142,6 +150,7 @@ class Accounts:
         conn.executescript(SCHEMA)
         conn.commit()
         _allow_guest_identities(conn)
+        _add_paid_until(conn)
 
     # ---- accounts --------------------------------------------------------
     def _user_for(self, provider: str, subject: str) -> str | None:
@@ -172,14 +181,25 @@ class Accounts:
                     (provider, subject, user_id, email, now.isoformat()))
         return {"user_id": user_id, "new_account": created, "token": self._new_session(user_id, now)}
 
-    def user(self, user_id: str) -> dict[str, Any]:
-        row = self.conn.execute("SELECT id, plan, instance_path FROM users WHERE id=?", (user_id,)).fetchone()
+    def user(self, user_id: str, now: datetime | None = None) -> dict[str, Any]:
+        row = self.conn.execute("SELECT id, plan, instance_path, paid_until FROM users WHERE id=?",
+                                (user_id,)).fetchone()
         if row is None:
             raise AuthError("Account not found.")
+        plan, paid_until = row[1], row[3]
+        if paid_until and datetime.fromisoformat(paid_until) <= (now or utcnow()):
+            # The prepaid period ran out: back to Free until they pay again.
+            self.set_plan(user_id, "free", None)
+            plan, paid_until = "free", None
         ids = self.conn.execute("SELECT provider, subject, email FROM identities WHERE user_id=?",
                                 (user_id,)).fetchall()
-        return {"id": row[0], "plan": row[1], "instance_path": row[2],
+        return {"id": row[0], "plan": plan, "paid_until": paid_until, "instance_path": row[2],
                 "sign_ins": [{"provider": p, "subject": s, "email": e} for p, s, e in ids]}
+
+    def set_plan(self, user_id: str, plan: str, paid_until: datetime | None) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE users SET plan=?, paid_until=? WHERE id=?",
+                              (plan, paid_until.isoformat() if paid_until else None, user_id))
 
     # ---- phone -------------------------------------------------------------
     def start_phone(self, raw_phone: str, now: datetime | None = None) -> str:
