@@ -1,0 +1,16 @@
+# Render free hosting, used while Fly needs a card. Deploy with Render's "New > Blueprint" and this repo.
+# Free web services need no card, but they sleep after 15 minutes without requests (the first request
+# then takes about a minute) and have no lasting disk: accounts and onboarding reset whenever it sleeps
+# or redeploys, and reminders don't fire while it's asleep. Fine for testing, not for real users.
+services:
+  - type: web
+    name: robin-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: AUTOPILOT_DATA_DIR
+        value: /tmp/robin-data
+      - key: AUTOPILOT_TEST_SIGNIN
+        value: "1"   # Remove before launch
