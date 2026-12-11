@@ -107,7 +107,8 @@ user's instance is opened, so one user can never reach another's drafts.
 | `GET /notifications?after=<id>` | New notifications (polling until push exists) |
 
 Run the whole backend (API plus reminder runner) with `python -m autopilot.serve`.
-Hosting is Fly.io for the backend: see `Dockerfile`, `fly.toml` and `DEPLOY.md`.
+Hosting is Fly.io for the backend: see `Dockerfile`, `fly.toml` and `DEPLOY.md`. For testing without a card,
+`render.yaml` runs the same image on Render's free plan (data resets whenever it sleeps; see `DEPLOY.md`).
 Netlify is for the website only, since the backend needs Python, a disk and an
 always-on runner. You can also run the API alone with `uvicorn autopilot.api:app` after setting `ANTHROPIC_API_KEY`, the
 Twilio settings and optionally `AUTOPILOT_DATA_DIR`. Interactive docs are at

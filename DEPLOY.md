@@ -43,3 +43,15 @@ Check it's up: `https://<app-name>.fly.dev/healthz` should show `{"ok":true}`, a
   sleep. Expect roughly the price of Fly's smallest always-on machine plus 1 GB of
   disk; check fly.io/pricing for today's numbers.
 - Logs: `fly logs`. Restart: `fly apps restart`.
+
+## Free testing host: Render (no card)
+
+Use this only for testing while Fly needs a card.
+
+1. Sign in at https://render.com with GitHub, then choose **New > Blueprint** and pick this repo. Render reads `render.yaml` and makes a free web service called `robin-api`.
+2. When it's live, copy its address (like `https://robin-api.onrender.com`) and check `<address>/healthz`.
+3. Start the app against it: `EXPO_PUBLIC_API_URL=<address> npx expo start` in `mobile/` (or set `extra.apiUrl` in `mobile/app.json`).
+
+Limits of the free plan: it sleeps after 15 minutes without requests and takes about a minute to wake, it keeps
+nothing on disk (accounts and onboarding reset on every sleep or redeploy), and reminders don't fire while it's asleep.
+Secrets such as `ANTHROPIC_API_KEY` go in the service's **Environment** page on Render, never in the repo.
